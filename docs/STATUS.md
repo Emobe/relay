@@ -5,10 +5,15 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 ## Done
 
 - 0.2 Review ADR 0001, install Docker, check Bun, create the repo.
+- 0.3 Monorepo scaffold.
 
 ## Works
 
-Nothing yet.
+- Bun workspaces with Turborepo: `bun install --frozen-lockfile` and `bun run check` (format, lint, typecheck, test, build) pass from the root.
+- The shared ESLint config in packages/config rejects `any` in every workspace, and a bun test proves it.
+- Prettier check fails on badly formatted files. CLAUDE.md and docs/ are excluded on purpose.
+- `.env` is gitignored; `.env.example` holds local defaults only.
+- Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
 
@@ -20,13 +25,16 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.3 on.
+Everything in docs/ROADMAP.md from 0.4 on.
 
 ## Findings
 
 - ADR 0001 is Accepted. Bun is 1.4.5, the pinned version. Docker 29.8.1, Compose 5.7.1 and Buildx 0.39.0 work.
 - The repo is local only, with no GitHub remote. The owner is not publishing it yet. Pushing and PRs are skipped until there is a remote, and 0.13 (CI on GitHub Actions) needs one.
 - The default branch is master, not main. The owner chose this. Step branches are cut from master.
+- TypeScript is pinned to 6.0.3, not the latest 7.x, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
+- The owner confirmed `typescript` and `@types/bun` are covered by PRODUCT.md (strict TypeScript, Bun everywhere) without their own ADR.
+- `bun run build` executes no tasks until a workspace has a build script (0.8).
 
 ## Needs your run
 

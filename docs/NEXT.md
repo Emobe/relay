@@ -1,10 +1,10 @@
 # Next
 
 State: ready
-Item: 0.3 Monorepo scaffold
+Item: 0.4 Environment loader
 Branch: none
 Stacking: off
 
 ## Notes
 
-0.2 is done. 0.3 applies the layout and the Gate from ADR 0001 (docs/adr/0001-stack-layout-and-hosting.md). Cut the branch from master, the default branch. The repo has no remote, so commit locally and open no PR.
+0.3 is done (approved by the owner). Merge step/0.3-monorepo-scaffold into master before cutting step/0.4 from master. 0.4 adds zod to packages/shared, which ADR 0001 allows. The repo has no remote, so open no PR. Claude does not commit; the owner commits.
