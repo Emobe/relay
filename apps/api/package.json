@@ -3,12 +3,18 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "bun --env-file=../../.env.example --watch src/index.ts",
+    "start": "bun src/index.ts",
     "lint": "bun --bun eslint .",
     "typecheck": "bun --bun tsc --noEmit",
-    "test": "bun test"
+    "test": "bun --env-file=../../.env.example test"
   },
   "dependencies": {
+    "@hono/zod-openapi": "1.6.3",
+    "@relay/db": "workspace:*",
     "@relay/shared": "workspace:*",
+    "@scalar/hono-api-reference": "0.12.27",
+    "hono": "4.13.23",
     "zod": "4.6.7"
   },
   "devDependencies": {

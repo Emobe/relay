@@ -13,8 +13,12 @@
     },
     "test": {
       "dependsOn": ["^test"],
-      "env": ["DATABASE_URL"],
+      "env": ["DATABASE_URL", "REDIS_URL"],
       "cache": false
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
     }
   }
 }
