@@ -1,0 +1,5 @@
+bun.lock
+.claude/
+# Owner and command-maintained docs, written by /adr, /audit and /step
+CLAUDE.md
+docs/

@@ -1,0 +1,12 @@
+{
+  "name": "@relay/db",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "bun --bun eslint .",
+    "typecheck": "bun --bun tsc --noEmit"
+  },
+  "devDependencies": {
+    "@relay/config": "workspace:*"
+  }
+}

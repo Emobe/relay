@@ -14,7 +14,17 @@ Done means the owner tested it and said "I approve". Branches are step/<number>-
 
 ## Gate
 
-Not set yet. Roadmap item 0.3 replaces this section with the real install, lint, typecheck, test and build commands. Until then there is no gate to run.
+Run from the repo root on Bun 1.4.5. Every step must pass before a commit.
+
+1. Install: `bun install --frozen-lockfile`
+2. Everything below in order: `bun run check`
+   - Format: `bun run format:check` (Prettier; `bun run format` fixes it. CLAUDE.md and docs/ are not formatted.)
+   - Lint: `bun run lint` (ESLint with typescript-eslint strict type-checked, via Turborepo)
+   - Typecheck: `bun run typecheck` (tsc --noEmit per workspace)
+   - Test: `bun run test` (bun test, in workspaces that have tests)
+   - Build: `bun run build` (no workspace builds anything until 0.8)
+
+TypeScript is pinned to 6.0.x because typescript-eslint 8.74 supports only TypeScript below 6.1.
 
 ## Invariants
 
