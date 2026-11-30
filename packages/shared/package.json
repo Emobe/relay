@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./env": "./src/env.ts"
+    "./env": "./src/env.ts",
+    "./queue": "./src/queue.ts"
   },
   "scripts": {
     "lint": "bun --bun eslint .",

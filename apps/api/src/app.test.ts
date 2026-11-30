@@ -1,12 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import { createApp } from "./app.ts";
+import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
+import type { Pings } from "./pings.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
 
-async function get(path: string, checks = { database: up, redis: up }) {
-  const res = await createApp(checks).request(path);
+const refused = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:6379 secret"));
+const noPings: Pings = { enqueue: refused, get: () => Promise.resolve(undefined) };
+const deadPings: Pings = { enqueue: refused, get: refused };
+
+function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
+  return createApp({ checks, pings });
+}
+
+async function get(path: string, checks?: Checks) {
+  const res = await app(checks).request(path);
   return { status: res.status, body: await res.json() };
 }
 
@@ -32,7 +41,7 @@ describe("GET /ready", () => {
   });
 
   test("is 503 when Redis is down, and never echoes the error", async () => {
-    const res = await createApp({ database: up, redis: down }).request("/ready");
+    const res = await app({ database: up, redis: down }).request("/ready");
     const text = await res.text();
     expect(res.status).toBe(503);
     expect(JSON.parse(text)).toEqual({
@@ -53,17 +62,44 @@ describe("GET /ready", () => {
   });
 });
 
+describe("ping routes", () => {
+  test("POST /ping is 503 when the queue is down, and never echoes the error", async () => {
+    const res = await app().request("/ping", { method: "POST" });
+    const text = await res.text();
+    expect(res.status).toBe(503);
+    expect(JSON.parse(text)).toEqual({ status: "queue_unavailable" });
+    expect(text).not.toContain("secret");
+  });
+
+  test("GET /ping/{id} is 404 for an unknown ping", async () => {
+    const { status, body } = await get(`/ping/${crypto.randomUUID()}`);
+    expect(status).toBe(404);
+    expect(body).toEqual({ status: "not_found" });
+  });
+
+  test("GET /ping/{id} is 400 when the id is not a uuid", async () => {
+    const res = await app().request("/ping/1");
+    expect(res.status).toBe(400);
+  });
+
+  test("GET /ping/{id} is 503 when the queue is down", async () => {
+    const res = await app(undefined, deadPings).request(`/ping/${crypto.randomUUID()}`);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ status: "queue_unavailable" });
+  });
+});
+
 describe("OpenAPI", () => {
-  test("documents both endpoints from the route schemas", async () => {
+  test("documents every endpoint from the route schemas", async () => {
     const { status, body } = await get("/openapi.json");
     expect(status).toBe(200);
     const doc = body as { openapi: string; paths: Record<string, unknown> };
     expect(doc.openapi).toBe("3.1.0");
-    expect(Object.keys(doc.paths).sort()).toEqual(["/health", "/ready"]);
+    expect(Object.keys(doc.paths).sort()).toEqual(["/health", "/ping", "/ping/{id}", "/ready"]);
   });
 
   test("serves the docs viewer", async () => {
-    const res = await createApp({ database: up, redis: up }).request("/docs");
+    const res = await app().request("/docs");
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     expect(await res.text()).toContain("./openapi.json");

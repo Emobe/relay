@@ -2,13 +2,20 @@
   "name": "@relay/worker",
   "private": true,
   "type": "module",
+  "exports": {
+    "./ping": "./src/ping.ts"
+  },
   "scripts": {
+    "dev": "bun --env-file=../../.env.example --watch src/index.ts",
+    "start": "bun src/index.ts",
     "lint": "bun --bun eslint .",
     "typecheck": "bun --bun tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
     "@relay/shared": "workspace:*",
+    "bullmq": "6.7.10",
+    "ioredis": "6.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { getScreen } from "@/components/screens";
+import { PingCheck } from "./ping-check";
 
 type CheckStatus = "up" | "down";
 
@@ -75,6 +76,7 @@ export default function StatusPage() {
           Checked {new Date(ready.dataUpdatedAt).toLocaleTimeString()}, every 5 seconds.
         </p>
       )}
+      <PingCheck />
     </div>
   );
 }
