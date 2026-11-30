@@ -1,0 +1,50 @@
+# Local infrastructure. Defaults match DATABASE_URL and REDIS_URL in .env.example.
+# Ports bind to 127.0.0.1 only. Start with: docker compose up -d --wait
+name: relay
+
+services:
+  postgres:
+    # PG 18 with PostGIS 3.6, matching the hosted database (ADR 0001).
+    image: postgis/postgis:18-3.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: relay
+      POSTGRES_PASSWORD: relay
+      POSTGRES_DB: relay
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # From PG 18 the image keeps data under /var/lib/postgresql/18/docker.
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      # TCP, not the socket: the image's init server listens on the socket only,
+      # so this passes only once the real server is up.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "relay", "-d", "relay"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 20s
+
+  redis:
+    image: redis:8.12.0-alpine
+    restart: unless-stopped
+    # Queue and pub/sub only (invariant 6): no persistence. BullMQ needs noeviction.
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 15
+      start_period: 5s
+
+volumes:
+  pgdata:

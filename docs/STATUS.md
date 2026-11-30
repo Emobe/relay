@@ -7,6 +7,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.2 Review ADR 0001, install Docker, check Bun, create the repo.
 - 0.3 Monorepo scaffold.
 - 0.4 Environment loader.
+- 0.5 Local infrastructure.
 
 ## Works
 
@@ -15,6 +16,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Prettier check fails on badly formatted files. CLAUDE.md and docs/ are excluded on purpose.
 - `.env` is gitignored; `.env.example` holds local defaults only.
 - Environment loader in packages/shared (`@relay/shared/env`): apps/api and apps/worker validate DATABASE_URL and REDIS_URL at startup and exit 1 with one line per invalid variable, never echoing values. Owner checked a missing environment, a wrong URL scheme and the .env.example defaults.
+- Docker Compose (`compose.yaml`) runs postgis/postgis:18-3.6 (PG 18.6, PostGIS 3.6.4) and redis:8.12.0-alpine, both healthy via healthchecks and bound to 127.0.0.1. Postgres data persists in the `pgdata` volume; Redis does not persist and uses noeviction. The .env.example URLs connect from the host. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -27,7 +29,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.5 on.
+Everything in docs/ROADMAP.md from 0.6 on.
 
 ## Findings
 
@@ -36,6 +38,7 @@ Everything in docs/ROADMAP.md from 0.5 on.
 - The default branch is master, not main. The owner chose this. Step branches are cut from master.
 - TypeScript is pinned to 6.0.3, not the latest 7.x, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
 - The owner confirmed `typescript` and `@types/bun` are covered by PRODUCT.md (strict TypeScript, Bun everywhere) without their own ADR.
+- PostGIS is pinned to 3.6 on PG 18 to match Neon, although 18-3.7 exists. The postgis/postgis image is amd64 only. From PG 18 its volume mounts at /var/lib/postgresql.
 - `bun run build` executes no tasks until a workspace has a build script (0.8).
 
 ## Needs your run

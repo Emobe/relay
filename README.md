@@ -23,4 +23,12 @@ bun install --frozen-lockfile
 bun run check
 ```
 
+## Local services
+
+Postgres with PostGIS and Redis run in Docker Compose, on the URLs in `.env.example`:
+
+```
+docker compose up -d --wait
+```
+
 Full run instructions come with roadmap item 0.14.
