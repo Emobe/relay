@@ -10,6 +10,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.5 Local infrastructure.
 - 0.6 Database package.
 - 0.7 API.
+- 0.8 Web shell.
 
 ## Works
 
@@ -21,6 +22,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Docker Compose (`compose.yaml`) runs postgis/postgis:18-3.6 (PG 18.6, PostGIS 3.6.4) and redis:8.12.0-alpine, both healthy via healthchecks and bound to 127.0.0.1. Postgres data persists in the `pgdata` volume; Redis does not persist and uses noeviction. The .env.example URLs connect from the host. Owner checked.
 - Database package (`@relay/db`): Drizzle ORM 0.45.4 on postgres.js 4.2.0, `createDb(url)`, `runMigrations(db)` and `bun run db:migrate`. The first migration runs CREATE EXTENSION IF NOT EXISTS postgis; migrating twice changes nothing. `withRollback` runs each test in a rolled-back transaction, and tests confirm PostGIS 3.6 against the Compose Postgres. A missing database fails the tests with ECONNREFUSED, and a bad DATABASE_URL makes migrate exit 1 without echoing the value. Owner checked.
 - API (`@relay/api`): Hono with @hono/zod-openapi on `Bun.serve`, port from `PORT` (default 4000). `GET /health` is liveness and touches nothing. `GET /ready` checks Postgres (`select 1`) and Redis (ping) with a 2s timeout each, returning 200 or 503 with each check up or down and never error text. `/openapi.json` serves OpenAPI 3.1 generated from the route schemas and `/docs` serves Scalar. Readiness recovers when Redis or Postgres comes back without a restart, and SIGINT/SIGTERM exits cleanly. `bun --filter @relay/api dev` runs it. Owner checked.
+- Web shell (`@relay/web`): Next.js 16.4.6 on Bun with Tailwind 4.3.5 through `@tailwindcss/turbopack`, shadcn/ui (Radix, style radix-nova) and TanStack Query 5.108.4, per ADR 0002. A sidebar links to the six operations screens and Status; Sign-in and Tracking are public placeholders without the sidebar. Each placeholder names the roadmap item that builds it, and `/` redirects to `/status`. `/api/*` is rewritten to `API_ORIGIN` (default http://localhost:4000, fixed at build time). The status page polls `/api/ready` every 5 seconds and shows API, Postgres and Redis up or down, with Postgres and Redis unknown when the API is unreachable. `bun --filter @relay/web dev` and `start` (standalone `server.js` on Bun) serve on port 3100. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -33,7 +35,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.8 on.
+Everything in docs/ROADMAP.md from 0.9 on.
 
 ## Findings
 
@@ -46,7 +48,13 @@ Everything in docs/ROADMAP.md from 0.8 on.
 - postgres.js 4.x was released after drizzle-orm 0.45.4. A probe and the 0.6 tests show they work together (types, migrations, timestamptz, savepoints, rollback). postgres 3.4.10 is the fallback if v4 breaks something.
 - `bun run test` needs the Compose stack running, and Turborepo never caches it, because the db tests depend on database state.
 - drizzle-kit needs a schema file to exist, so packages/db/src/schema.ts is empty until 2.2.
-- `bun run build` executes no tasks until a workspace has a build script (0.8).
+- `bun run build` builds the web app with standalone output and copies `.next/static` into `.next/standalone/apps/web/.next/`.
+- The web app uses port 3100, not 3000, because port 3000 is taken on the owner's machine.
+- `next build` needs `@types/node` to resolve from apps/web. Under Bun's isolated linker it is only a transitive dependency of `@types/bun`, so bunfig.toml hoists it with `publicHoistPattern` instead of adding a direct dependency.
+- Generated shadcn files (`components/ui/**`, `hooks/use-mobile.ts`) have four lint rules off: consistent-type-definitions, no-confusing-void-expression, restrict-template-expressions and react-hooks/set-state-in-effect. They are not hand-fixed, so `shadcn add --overwrite` stays safe.
+- `agentRules: false` in next.config.ts stops `next dev` writing an AGENTS.md. No Google Fonts: the system font stack keeps builds offline. `cacheComponents` and `partialPrefetching` are off.
+- shadcn and tw-animate-css are devDependencies; the build passes that way. `lib/utils.ts` is generated and only re-exports `cn`; components import `cn` directly.
+- The Prettier Tailwind plugin applies to `apps/web/**` only, set in packages/config/prettier.json.
 
 - The API uses Bun's built-in RedisClient for the readiness ping, so no Redis dependency yet. A Node fallback would swap that one check to ioredis. With Redis stopped, `/ready` takes the full 2s timeout because Bun's client waits while reconnecting.
 - API routes live at the root (`/health`, not `/api/health`); the 0.8 rewrite maps `/api/:path*` to the API's `/:path*`. The Scalar viewer loads the spec from the relative `./openapi.json` so it works behind the rewrite.

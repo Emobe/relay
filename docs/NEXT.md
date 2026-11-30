@@ -1,10 +1,13 @@
 # Next
 
 State: ready
-Item: 0.8 Web shell
+Item: 0.9 Worker and queue
 Branch: none
 Stacking: off
 
-## Notes
+## Where to resume
 
-0.7 is done (approved by the owner). Merge step/0.7-api into master before cutting step/0.8 from master. The API listens on PORT (default 4000) with routes at the root, so the Next rewrite maps `/api/:path*` to `http://localhost:4000/:path*`; the status page reads `/api/ready`. Next.js also reads PORT, so keep the web app off the API's PORT (do not load .env.example into it as-is). Root `bun run dev` runs turbo's persistent dev task. Read apps/web/node_modules/next/dist/docs for Next 16.4.6. ADR 0001 allows next, react, tailwindcss and @tanstack/react-query; check whether shadcn/ui's generated components pull in packages ADR 0001 does not name (for example radix-ui, class-variance-authority, clsx, tailwind-merge, lucide-react) and stop for an ADR if so. Tests need `docker compose up -d --wait`. The repo has no remote, so open no PR. Claude does not commit; the owner commits.
+1. Commit 0.8 on step/0.8-web-shell and merge it into master, then run /next.
+2. 0.9 cuts step/0.9-worker-queue from master. ADR 0001 allows BullMQ and ioredis.
+3. The API enqueues one ping job, the worker handles it, and the status page (apps/web/app/(app)/status/page.tsx) shows it completed. Round-trip test against the Compose Redis.
+4. Redis stays a queue only (invariant 6). The web app reaches the API only through the `/api` rewrite on port 3100.
