@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { getScreen } from "@/components/screens";
 import { PingCheck } from "./ping-check";
+import { RealtimeCheck } from "./realtime-check";
 
 type CheckStatus = "up" | "down";
 
@@ -77,6 +78,7 @@ export default function StatusPage() {
         </p>
       )}
       <PingCheck />
+      <RealtimeCheck />
     </div>
   );
 }

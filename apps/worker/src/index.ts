@@ -1,8 +1,11 @@
 import { SYSTEM_QUEUE } from "@relay/shared/queue";
+import { SYSTEM_CHANNEL } from "@relay/shared/realtime";
 import { env } from "./env.ts";
+import { startHeartbeat } from "./heartbeat.ts";
 import { createPingWorker } from "./ping.ts";
 
 const worker = createPingWorker(env.REDIS_URL, SYSTEM_QUEUE);
+const heartbeat = startHeartbeat(env.REDIS_URL, SYSTEM_CHANNEL);
 
 worker.on("ready", () => {
   console.log(`worker listening on queue "${SYSTEM_QUEUE}"`);
@@ -20,7 +23,7 @@ worker.on("error", (error) => {
 });
 
 async function shutdown() {
-  await worker.close();
+  await Promise.all([worker.close(), heartbeat.stop()]);
   process.exit(0);
 }
 

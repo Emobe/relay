@@ -11,6 +11,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.6 Database package.
 - 0.7 API.
 - 0.8 Web shell.
+- 0.9 Worker and queue.
 
 ## Works
 
@@ -23,6 +24,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Database package (`@relay/db`): Drizzle ORM 0.45.4 on postgres.js 4.2.0, `createDb(url)`, `runMigrations(db)` and `bun run db:migrate`. The first migration runs CREATE EXTENSION IF NOT EXISTS postgis; migrating twice changes nothing. `withRollback` runs each test in a rolled-back transaction, and tests confirm PostGIS 3.6 against the Compose Postgres. A missing database fails the tests with ECONNREFUSED, and a bad DATABASE_URL makes migrate exit 1 without echoing the value. Owner checked.
 - API (`@relay/api`): Hono with @hono/zod-openapi on `Bun.serve`, port from `PORT` (default 4000). `GET /health` is liveness and touches nothing. `GET /ready` checks Postgres (`select 1`) and Redis (ping) with a 2s timeout each, returning 200 or 503 with each check up or down and never error text. `/openapi.json` serves OpenAPI 3.1 generated from the route schemas and `/docs` serves Scalar. Readiness recovers when Redis or Postgres comes back without a restart, and SIGINT/SIGTERM exits cleanly. `bun --filter @relay/api dev` runs it. Owner checked.
 - Web shell (`@relay/web`): Next.js 16.4.6 on Bun with Tailwind 4.3.5 through `@tailwindcss/turbopack`, shadcn/ui (Radix, style radix-nova) and TanStack Query 5.108.4, per ADR 0002. A sidebar links to the six operations screens and Status; Sign-in and Tracking are public placeholders without the sidebar. Each placeholder names the roadmap item that builds it, and `/` redirects to `/status`. `/api/*` is rewritten to `API_ORIGIN` (default http://localhost:4000, fixed at build time). The status page polls `/api/ready` every 5 seconds and shows API, Postgres and Redis up or down, with Postgres and Redis unknown when the API is unreachable. `bun --filter @relay/web dev` and `start` (standalone `server.js` on Bun) serve on port 3100. Owner checked.
+- Worker and queue (`@relay/worker`, `@relay/shared/queue`): BullMQ 6.7.10 with ioredis 6.1.0 per ADR 0001, on one `system` queue. `POST /ping` enqueues a ping (202, or 503 `queue_unavailable` within 2s while Redis is down) and `GET /ping/{id}` returns id, state (waiting, active, completed, failed), enqueuedAt and finishedAt, 404 once unknown or expired, 400 for a non-uuid id. Job ids are random uuids and pings expire after an hour. The worker logs each job, keeps reconnecting while Redis is down and stops cleanly on SIGINT/SIGTERM; `bun --filter @relay/worker dev` runs it and `bun run dev` starts it with the rest. The status page's Queue section sends a ping and shows it completed with the round-trip time, "no worker picked it up" after 10s without a worker, and "Queue unavailable" while Redis is down. A round-trip test runs the real worker against the Compose Redis on a throwaway queue. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -58,6 +60,10 @@ Everything in docs/ROADMAP.md from 0.9 on.
 
 - The API uses Bun's built-in RedisClient for the readiness ping, so no Redis dependency yet. A Node fallback would swap that one check to ioredis. With Redis stopped, `/ready` takes the full 2s timeout because Bun's client waits while reconnecting.
 - API routes live at the root (`/health`, not `/api/health`); the 0.8 rewrite maps `/api/:path*` to the API's `/:path*`. The Scalar viewer loads the spec from the relative `./openapi.json` so it works behind the rewrite.
+- The ping routes have no auth, like `/ready`. Phase 1 should make them admin-only or local-only. Hourly expiry bounds what they leave in Redis.
+- BullMQ 6 loads ioredis as an optional peer, so apps/api and apps/worker list ioredis directly. `skipWaitingForReady` is not used: with `enableOfflineQueue: false` it fails BullMQ's start-up version check and the connection never recovers. A ping sent before the API has ever connected to Redis gets a 503 but may still be added once Redis comes up.
+- `@relay/api` has `@relay/worker` as a devDependency, only so the round-trip test runs the real worker processor.
+- The API now uses two Redis clients: Bun's RedisClient for the readiness ping and ioredis (through BullMQ) for the queue.
 
 ## Needs your run
 

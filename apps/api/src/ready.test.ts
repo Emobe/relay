@@ -3,6 +3,7 @@ import { createDb } from "@relay/db/client";
 import { RedisClient } from "bun";
 import { createApp } from "./app.ts";
 import type { Pings } from "./pings.ts";
+import type { Realtime } from "./realtime.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
 
 // Integration: needs the Compose stack (docker compose up -d --wait).
@@ -28,11 +29,13 @@ const pings: Pings = {
   enqueue: () => Promise.reject(new Error("not used")),
   get: () => Promise.resolve(undefined),
 };
+const realtime: Realtime = { subscribe: () => () => undefined };
 
 async function ready(database: typeof db, client: RedisClient) {
   const app = createApp({
     checks: { database: databaseCheck(database.db), redis: redisCheck(client) },
     pings,
+    realtime,
   });
   const res = await app.request("/ready");
   return { status: res.status, body: await res.json() };

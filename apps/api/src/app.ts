@@ -1,8 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { PingState } from "@relay/shared/queue";
+import { streamSSE } from "hono/streaming";
 import { type Check, withTimeout } from "./checks.ts";
+import { streamEvents } from "./events.ts";
 import type { Pings } from "./pings.ts";
+import type { Realtime } from "./realtime.ts";
 
 export interface Checks {
   database: Check;
@@ -12,6 +15,7 @@ export interface Checks {
 export interface Services {
   checks: Checks;
   pings: Pings;
+  realtime: Realtime;
 }
 
 const CheckStatus = z.enum(["up", "down"]);
@@ -80,6 +84,23 @@ const getPingRoute = createRoute({
   },
 });
 
+const eventsRoute = createRoute({
+  method: "get",
+  path: "/events",
+  tags: ["System"],
+  summary: "Event stream",
+  description:
+    'Server-Sent Events. Sends a `heartbeat` event with data `{ "sentAt": <ISO datetime> }` ' +
+    "each time the worker publishes one, about every 3 seconds, and a keep-alive comment " +
+    "every 5 seconds. Reconnect after 3 seconds if the stream drops.",
+  responses: {
+    200: {
+      content: { "text/event-stream": { schema: z.string() } },
+      description: "An open event stream",
+    },
+  },
+});
+
 const healthRoute = createRoute({
   method: "get",
   path: "/health",
@@ -129,7 +150,7 @@ function queueDown(error: unknown) {
   return { status: "queue_unavailable" as const };
 }
 
-export function createApp({ checks, pings }: Services) {
+export function createApp({ checks, pings, realtime }: Services) {
   const app = new OpenAPIHono();
 
   app.openapi(healthRoute, (c) => c.json({ status: "ok" as const }, 200));
@@ -164,6 +185,18 @@ export function createApp({ checks, pings }: Services) {
     }
     if (ping === undefined) return c.json({ status: "not_found" as const }, 404);
     return c.json(ping, 200);
+  });
+
+  // A stream cannot be a typed JSON response, so the route is documented in the
+  // spec and served by a plain handler.
+  app.openAPIRegistry.registerPath(eventsRoute);
+  app.get("/events", (c) => {
+    const res = streamSSE(c, (stream) => streamEvents(stream, realtime));
+    // no-transform keeps compression from buffering the stream, and
+    // X-Accel-Buffering does the same for nginx-style proxies.
+    res.headers.set("Cache-Control", "no-cache, no-transform");
+    res.headers.set("X-Accel-Buffering", "no");
+    return res;
   });
 
   app.doc31("/openapi.json", {

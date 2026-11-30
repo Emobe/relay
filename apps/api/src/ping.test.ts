@@ -5,6 +5,7 @@ import { Queue } from "bullmq";
 import { createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import { createPings } from "./pings.ts";
+import type { Realtime } from "./realtime.ts";
 
 // Integration: needs the Compose Redis (docker compose up -d --wait). Each run
 // uses its own queue, so a dev worker on the real queue never takes these jobs.
@@ -12,6 +13,7 @@ const redisUrl = process.env["REDIS_URL"] ?? "";
 const queueName = `ping-test-${crypto.randomUUID()}`;
 const up: Check = () => Promise.resolve();
 const checks = { database: up, redis: up };
+const realtime: Realtime = { subscribe: () => () => undefined };
 
 const live = createPings(redisUrl, queueName);
 // Nothing listens on port 1, so every command is refused at once.
@@ -19,7 +21,7 @@ const dead = createPings("redis://127.0.0.1:1", queueName);
 const worker = createPingWorker(redisUrl, queueName);
 // Reads the queue directly, to check the worker's result and to clean up.
 const inspect = new Queue(queueName, { connection: { url: redisUrl } });
-const app = createApp({ checks, pings: live.pings });
+const app = createApp({ checks, pings: live.pings, realtime });
 
 afterAll(async () => {
   await worker.close();
@@ -61,7 +63,7 @@ describe("ping round trip against the Compose Redis", () => {
   });
 
   test("POST /ping is 503 when Redis is unreachable", async () => {
-    const res = await createApp({ checks, pings: dead.pings }).request("/ping", {
+    const res = await createApp({ checks, pings: dead.pings, realtime }).request("/ping", {
       method: "POST",
     });
     expect(res.status).toBe(503);
