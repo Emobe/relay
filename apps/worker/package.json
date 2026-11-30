@@ -4,7 +4,12 @@
   "type": "module",
   "scripts": {
     "lint": "bun --bun eslint .",
-    "typecheck": "bun --bun tsc --noEmit"
+    "typecheck": "bun --bun tsc --noEmit",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@relay/shared": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@relay/config": "workspace:*"

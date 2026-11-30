@@ -6,6 +6,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 
 - 0.2 Review ADR 0001, install Docker, check Bun, create the repo.
 - 0.3 Monorepo scaffold.
+- 0.4 Environment loader.
 
 ## Works
 
@@ -13,6 +14,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - The shared ESLint config in packages/config rejects `any` in every workspace, and a bun test proves it.
 - Prettier check fails on badly formatted files. CLAUDE.md and docs/ are excluded on purpose.
 - `.env` is gitignored; `.env.example` holds local defaults only.
+- Environment loader in packages/shared (`@relay/shared/env`): apps/api and apps/worker validate DATABASE_URL and REDIS_URL at startup and exit 1 with one line per invalid variable, never echoing values. Owner checked a missing environment, a wrong URL scheme and the .env.example defaults.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -25,7 +27,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.4 on.
+Everything in docs/ROADMAP.md from 0.5 on.
 
 ## Findings
 
