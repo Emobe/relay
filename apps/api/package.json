@@ -14,10 +14,13 @@
     "@relay/db": "workspace:*",
     "@relay/shared": "workspace:*",
     "@scalar/hono-api-reference": "0.12.27",
+    "bullmq": "6.7.10",
     "hono": "4.13.23",
+    "ioredis": "6.1.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@relay/config": "workspace:*"
+    "@relay/config": "workspace:*",
+    "@relay/worker": "workspace:*"
   }
 }

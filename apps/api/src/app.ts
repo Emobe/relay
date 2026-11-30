@@ -1,10 +1,17 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
+import { PingState } from "@relay/shared/queue";
 import { type Check, withTimeout } from "./checks.ts";
+import type { Pings } from "./pings.ts";
 
 export interface Checks {
   database: Check;
   redis: Check;
+}
+
+export interface Services {
+  checks: Checks;
+  pings: Pings;
 }
 
 const CheckStatus = z.enum(["up", "down"]);
@@ -17,6 +24,61 @@ const ReadyResponse = z
     checks: z.object({ database: CheckStatus, redis: CheckStatus }),
   })
   .openapi("Ready");
+
+const PingResponse = z
+  .object({
+    id: z.uuid(),
+    state: PingState,
+    enqueuedAt: z.iso.datetime(),
+    finishedAt: z.iso.datetime().optional(),
+  })
+  .openapi("Ping");
+
+const QueueUnavailable = z
+  .object({ status: z.literal("queue_unavailable") })
+  .openapi("QueueUnavailable");
+
+const NotFound = z.object({ status: z.literal("not_found") }).openapi("NotFound");
+
+const unavailable = {
+  content: { "application/json": { schema: QueueUnavailable } },
+  description: "Redis is unreachable, so the queue cannot be used",
+};
+
+const createPingRoute = createRoute({
+  method: "post",
+  path: "/ping",
+  tags: ["System"],
+  summary: "Enqueue a ping",
+  description: "Puts one ping job on the queue for the worker to handle.",
+  responses: {
+    202: {
+      content: { "application/json": { schema: PingResponse } },
+      description: "The ping is on the queue",
+    },
+    503: unavailable,
+  },
+});
+
+const getPingRoute = createRoute({
+  method: "get",
+  path: "/ping/{id}",
+  tags: ["System"],
+  summary: "Ping status",
+  description: "Where a ping is: waiting, active, completed or failed. Pings expire after an hour.",
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: PingResponse } },
+      description: "The ping's current state",
+    },
+    404: {
+      content: { "application/json": { schema: NotFound } },
+      description: "No such ping, or it has expired",
+    },
+    503: unavailable,
+  },
+});
 
 const healthRoute = createRoute({
   method: "get",
@@ -62,7 +124,12 @@ async function probe(name: string, check: Check): Promise<z.infer<typeof CheckSt
   }
 }
 
-export function createApp(checks: Checks) {
+function queueDown(error: unknown) {
+  console.error("queue: unavailable:", error instanceof Error ? error.message : error);
+  return { status: "queue_unavailable" as const };
+}
+
+export function createApp({ checks, pings }: Services) {
   const app = new OpenAPIHono();
 
   app.openapi(healthRoute, (c) => c.json({ status: "ok" as const }, 200));
@@ -78,6 +145,25 @@ export function createApp(checks: Checks) {
       checks: { database, redis },
     };
     return ready ? c.json(body, 200) : c.json(body, 503);
+  });
+
+  app.openapi(createPingRoute, async (c) => {
+    try {
+      return c.json(await pings.enqueue(), 202);
+    } catch (error) {
+      return c.json(queueDown(error), 503);
+    }
+  });
+
+  app.openapi(getPingRoute, async (c) => {
+    let ping;
+    try {
+      ping = await pings.get(c.req.valid("param").id);
+    } catch (error) {
+      return c.json(queueDown(error), 503);
+    }
+    if (ping === undefined) return c.json({ status: "not_found" as const }, 404);
+    return c.json(ping, 200);
   });
 
   app.doc31("/openapi.json", {

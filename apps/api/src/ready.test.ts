@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { createDb } from "@relay/db/client";
 import { RedisClient } from "bun";
 import { createApp } from "./app.ts";
+import type { Pings } from "./pings.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
 
 // Integration: needs the Compose stack (docker compose up -d --wait).
@@ -23,8 +24,16 @@ afterAll(async () => {
   await Promise.all([db.close(), deadDb.close()]);
 });
 
+const pings: Pings = {
+  enqueue: () => Promise.reject(new Error("not used")),
+  get: () => Promise.resolve(undefined),
+};
+
 async function ready(database: typeof db, client: RedisClient) {
-  const app = createApp({ database: databaseCheck(database.db), redis: redisCheck(client) });
+  const app = createApp({
+    checks: { database: databaseCheck(database.db), redis: redisCheck(client) },
+    pings,
+  });
   const res = await app.request("/ready");
   return { status: res.status, body: await res.json() };
 }
