@@ -16,7 +16,9 @@
     "test": "turbo run test",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build"
+    "check": "bun run format:check && bun run lint && bun run typecheck && bun run test && bun run build",
+    "db:migrate": "bun --filter @relay/db migrate",
+    "db:generate": "bun --filter @relay/db generate"
   },
   "devDependencies": {
     "@relay/config": "workspace:*",

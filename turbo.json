@@ -12,7 +12,9 @@
       "dependsOn": ["^typecheck"]
     },
     "test": {
-      "dependsOn": ["^test"]
+      "dependsOn": ["^test"],
+      "env": ["DATABASE_URL"],
+      "cache": false
     }
   }
 }

@@ -31,4 +31,8 @@ Postgres with PostGIS and Redis run in Docker Compose, on the URLs in `.env.exam
 docker compose up -d --wait
 ```
 
+`bun run check` needs them running: the database tests in packages/db run against the Compose Postgres. Each test runs in a transaction that is rolled back.
+
+Apply migrations with `bun run db:migrate`. After changing `packages/db/src/schema.ts`, generate a migration with `bun run db:generate`.
+
 Full run instructions come with roadmap item 0.14.

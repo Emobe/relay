@@ -1,4 +1,4 @@
 {
   "extends": "@relay/config/tsconfig.base.json",
-  "include": ["eslint.config.ts"]
+  "include": ["eslint.config.ts", "drizzle.config.ts", "src"]
 }

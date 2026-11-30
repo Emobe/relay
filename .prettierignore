@@ -3,3 +3,6 @@ bun.lock
 # Owner and command-maintained docs, written by /adr, /audit and /step
 CLAUDE.md
 docs/
+
+# Generated and rewritten by drizzle-kit
+packages/db/drizzle/meta/

@@ -8,6 +8,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.3 Monorepo scaffold.
 - 0.4 Environment loader.
 - 0.5 Local infrastructure.
+- 0.6 Database package.
 
 ## Works
 
@@ -17,6 +18,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - `.env` is gitignored; `.env.example` holds local defaults only.
 - Environment loader in packages/shared (`@relay/shared/env`): apps/api and apps/worker validate DATABASE_URL and REDIS_URL at startup and exit 1 with one line per invalid variable, never echoing values. Owner checked a missing environment, a wrong URL scheme and the .env.example defaults.
 - Docker Compose (`compose.yaml`) runs postgis/postgis:18-3.6 (PG 18.6, PostGIS 3.6.4) and redis:8.12.0-alpine, both healthy via healthchecks and bound to 127.0.0.1. Postgres data persists in the `pgdata` volume; Redis does not persist and uses noeviction. The .env.example URLs connect from the host. Owner checked.
+- Database package (`@relay/db`): Drizzle ORM 0.45.4 on postgres.js 4.2.0, `createDb(url)`, `runMigrations(db)` and `bun run db:migrate`. The first migration runs CREATE EXTENSION IF NOT EXISTS postgis; migrating twice changes nothing. `withRollback` runs each test in a rolled-back transaction, and tests confirm PostGIS 3.6 against the Compose Postgres. A missing database fails the tests with ECONNREFUSED, and a bad DATABASE_URL makes migrate exit 1 without echoing the value. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -29,7 +31,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.6 on.
+Everything in docs/ROADMAP.md from 0.7 on.
 
 ## Findings
 
@@ -39,6 +41,9 @@ Everything in docs/ROADMAP.md from 0.6 on.
 - TypeScript is pinned to 6.0.3, not the latest 7.x, because typescript-eslint 8.74.0 supports only TypeScript below 6.1.
 - The owner confirmed `typescript` and `@types/bun` are covered by PRODUCT.md (strict TypeScript, Bun everywhere) without their own ADR.
 - PostGIS is pinned to 3.6 on PG 18 to match Neon, although 18-3.7 exists. The postgis/postgis image is amd64 only. From PG 18 its volume mounts at /var/lib/postgresql.
+- postgres.js 4.x was released after drizzle-orm 0.45.4. A probe and the 0.6 tests show they work together (types, migrations, timestamptz, savepoints, rollback). postgres 3.4.10 is the fallback if v4 breaks something.
+- `bun run test` needs the Compose stack running, and Turborepo never caches it, because the db tests depend on database state.
+- drizzle-kit needs a schema file to exist, so packages/db/src/schema.ts is empty until 2.2.
 - `bun run build` executes no tasks until a workspace has a build script (0.8).
 
 ## Needs your run

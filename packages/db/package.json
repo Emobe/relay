@@ -2,11 +2,26 @@
   "name": "@relay/db",
   "private": true,
   "type": "module",
+  "exports": {
+    "./client": "./src/client.ts",
+    "./migrate": "./src/migrate.ts",
+    "./testing": "./src/testing/index.ts"
+  },
   "scripts": {
     "lint": "bun --bun eslint .",
-    "typecheck": "bun --bun tsc --noEmit"
+    "typecheck": "bun --bun tsc --noEmit",
+    "test": "bun --env-file=../../.env.example test --preload ./src/testing/setup.ts",
+    "generate": "bun --bun drizzle-kit generate",
+    "migrate": "bun --env-file=../../.env.example src/migrate-cli.ts"
+  },
+  "dependencies": {
+    "@relay/shared": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "postgres": "4.2.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
-    "@relay/config": "workspace:*"
+    "@relay/config": "workspace:*",
+    "drizzle-kit": "0.31.11"
   }
 }
