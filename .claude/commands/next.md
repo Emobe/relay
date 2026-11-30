@@ -3,7 +3,7 @@ description: Read the project state and tell me which command to run next, and w
 ---
 You are already in the project root. Do not cd anywhere.
 
-Read CLAUDE.md (including the model guide), docs/PRODUCT.md, docs/NEXT.md, docs/STATUS.md, docs/ROADMAP.md and the Index in docs/adr/README.md. If this is a git repository, run git status and list branches, noting any step/* branch not yet merged to main.
+Read CLAUDE.md (including the model guide), docs/PRODUCT.md, docs/NEXT.md, docs/STATUS.md, docs/ROADMAP.md and the Index in docs/adr/README.md. If this is a git repository, run git status and list branches, noting any step/* branch not yet merged to master.
 
 Roadmap numbers refer to docs/ROADMAP.md only.
 

@@ -10,7 +10,7 @@ Work happens through four commands in .claude/commands:
 - /adr <number>: drafts a decision record. Never sets it to Accepted.
 - /audit: read-only check of the repo against the docs. Rewrites docs/STATUS.md and docs/NEXT.md only.
 
-Done means the owner tested it and said "I approve". Branches are step/<number>-<short-name>, cut from main.
+Done means the owner tested it and said "I approve". Branches are step/<number>-<short-name>, cut from master.
 
 ## Gate
 

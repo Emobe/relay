@@ -30,10 +30,10 @@ If the item is bigger than one branch and one PR should be, propose numbered sub
 Otherwise stop and wait for my approval.
 
 Phase B, only after I approve:
-1. Create branch step/<number>-<short-name> from main, for example step/1.3-auth-pages (or continue the existing one named in NEXT.md). When NEXT.md says `Stacking: on`, create it from the integration branch NEXT.md names instead, add the item to NEXT.md's integration list in the same commit, open the PR with `--base <integration branch>`, and once the PR is open merge it there with `gh pr merge <n> --merge` (this is the one merge allowed; never into main).
+1. Create branch step/<number>-<short-name> from master, for example step/1.3-auth-pages (or continue the existing one named in NEXT.md). When NEXT.md says `Stacking: on`, create it from the integration branch NEXT.md names instead, add the item to NEXT.md's integration list in the same commit, open the PR with `--base <integration branch>`, and once the PR is open merge it there with `gh pr merge <n> --merge` (this is the one merge allowed; never into master).
 2. Implement the target and nothing else.
 3. Run the gate. Schema or data access changes need integration tests against real Postgres in the same branch.
-4. Commit on the branch with conventional commit messages. If the repo has a GitHub remote, push the branch and open a PR against main (or the integration branch) with a description of what changed and the Verify list.
+4. Commit on the branch with conventional commit messages. If the repo has a GitHub remote, push the branch and open a PR against master (or the integration branch) with a description of what changed and the Verify list.
 5. Completion is recorded only after I say "I approve" following my own testing. Then add the item number to the "Done" list in docs/STATUS.md, move what I verified into "Works", and update docs/NEXT.md for the next item. Do none of that before I say it.
 6. Report what changed, repeat the Verify list, and tell me to test, say "I approve", merge, then run /next.
 
