@@ -1,2 +1,5 @@
 [install]
 exact = true
+# next build checks that @types/node resolves from apps/web. It is already in
+# the lockfile through @types/bun, so hoist it rather than add a direct dependency.
+publicHoistPattern = ["@types/node"]

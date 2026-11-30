@@ -44,3 +44,4 @@ What becomes easier, what becomes harder, what to watch, and how to back out.
 ## Index
 
 - [0001: Stack, repo layout and hosting](0001-stack-layout-and-hosting.md): Accepted. Roadmap 0.1.
+- [0002: Web UI dependencies for shadcn/ui and Tailwind v4](0002-web-ui-dependencies.md): Accepted. Roadmap 0.8.
