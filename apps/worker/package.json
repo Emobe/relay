@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./heartbeat": "./src/heartbeat.ts",
     "./ping": "./src/ping.ts"
   },
   "scripts": {

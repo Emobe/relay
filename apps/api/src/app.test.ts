@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
+import type { Realtime } from "./realtime.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
@@ -9,9 +10,10 @@ const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0
 const refused = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:6379 secret"));
 const noPings: Pings = { enqueue: refused, get: () => Promise.resolve(undefined) };
 const deadPings: Pings = { enqueue: refused, get: refused };
+const realtime: Realtime = { subscribe: () => () => undefined };
 
 function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
-  return createApp({ checks, pings });
+  return createApp({ checks, pings, realtime });
 }
 
 async function get(path: string, checks?: Checks) {
@@ -95,7 +97,17 @@ describe("OpenAPI", () => {
     expect(status).toBe(200);
     const doc = body as { openapi: string; paths: Record<string, unknown> };
     expect(doc.openapi).toBe("3.1.0");
-    expect(Object.keys(doc.paths).sort()).toEqual(["/health", "/ping", "/ping/{id}", "/ready"]);
+    expect(Object.keys(doc.paths).sort()).toEqual([
+      "/events",
+      "/health",
+      "/ping",
+      "/ping/{id}",
+      "/ready",
+    ]);
+    const events = doc.paths["/events"] as {
+      get: { responses: Record<string, { content: Record<string, unknown> }> };
+    };
+    expect(Object.keys(events.get.responses["200"]?.content ?? {})).toEqual(["text/event-stream"]);
   });
 
   test("serves the docs viewer", async () => {
