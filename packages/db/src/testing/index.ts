@@ -1,8 +1,8 @@
 import { TransactionRollbackError } from "drizzle-orm";
-import { createDb, type Db } from "../client.ts";
+import { createDb, type Db, type Tx } from "../client.ts";
 import { env } from "../env.ts";
 
-export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type { Tx };
 
 // One connection pool for every test file in a run. Closed by setup.ts.
 export const testDb = createDb(env.DATABASE_URL);
