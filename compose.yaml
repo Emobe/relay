@@ -1,6 +1,15 @@
 # Local infrastructure. Defaults match DATABASE_URL and REDIS_URL in .env.example.
 # Ports bind to 127.0.0.1 only. Start with: docker compose up -d --wait
+#
+# The "app" profile adds the whole stack (migrate, api, worker, web) built from
+# the Dockerfiles in apps/. Stop any local dev servers first: ports 4000 and 3100
+# are the same. Start with: docker compose --profile app up -d --wait --build
 name: relay
+
+# The .env.example defaults, with service names in place of localhost.
+x-app-env: &app-env
+  DATABASE_URL: postgres://relay:relay@postgres:5432/relay
+  REDIS_URL: redis://redis:6379
 
 services:
   postgres:
@@ -45,6 +54,101 @@ services:
       timeout: 5s
       retries: 15
       start_period: 5s
+
+  migrate:
+    profiles: [app]
+    # One-shot: applies migrations with the api image, then exits.
+    image: relay-api
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      platforms: [linux/amd64]
+    working_dir: /app/packages/db
+    command: ["bun", "src/migrate-cli.ts"]
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    profiles: [app]
+    image: relay-api
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      platforms: [linux/amd64]
+    restart: unless-stopped
+    environment:
+      <<: *app-env
+      PORT: "4000"
+    ports:
+      - "127.0.0.1:4000:4000"
+    healthcheck:
+      # The slim image has no curl, so Bun does the request.
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://localhost:4000/health'); process.exit(r.ok ? 0 : 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    profiles: [app]
+    image: relay-worker
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+      platforms: [linux/amd64]
+    restart: unless-stopped
+    environment: *app-env
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  web:
+    profiles: [app]
+    image: relay-web
+    platform: linux/amd64
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      platforms: [linux/amd64]
+      args:
+        # Fixed at build time: where the /api rewrite points inside Compose.
+        API_ORIGIN: http://api:4000
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3100:3100"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "const r = await fetch('http://localhost:3100/status'); process.exit(r.ok ? 0 : 1)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    depends_on:
+      api:
+        condition: service_healthy
 
 volumes:
   pgdata:

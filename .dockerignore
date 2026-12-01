@@ -1,0 +1,14 @@
+# Build context is the repo root. Keep it to sources and manifests.
+**/node_modules
+**/.next
+**/.turbo
+**/coverage
+**/*.tsbuildinfo
+.git
+.claude
+docs
+
+# No secrets in images (invariant 9): only .env.example may enter.
+**/.env
+**/.env.*
+!.env.example
