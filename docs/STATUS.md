@@ -12,6 +12,8 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.7 API.
 - 0.8 Web shell.
 - 0.9 Worker and queue.
+- 0.10 Realtime.
+- 0.11 Blank map.
 
 ## Works
 
@@ -25,6 +27,8 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - API (`@relay/api`): Hono with @hono/zod-openapi on `Bun.serve`, port from `PORT` (default 4000). `GET /health` is liveness and touches nothing. `GET /ready` checks Postgres (`select 1`) and Redis (ping) with a 2s timeout each, returning 200 or 503 with each check up or down and never error text. `/openapi.json` serves OpenAPI 3.1 generated from the route schemas and `/docs` serves Scalar. Readiness recovers when Redis or Postgres comes back without a restart, and SIGINT/SIGTERM exits cleanly. `bun --filter @relay/api dev` runs it. Owner checked.
 - Web shell (`@relay/web`): Next.js 16.4.6 on Bun with Tailwind 4.3.5 through `@tailwindcss/turbopack`, shadcn/ui (Radix, style radix-nova) and TanStack Query 5.108.4, per ADR 0002. A sidebar links to the six operations screens and Status; Sign-in and Tracking are public placeholders without the sidebar. Each placeholder names the roadmap item that builds it, and `/` redirects to `/status`. `/api/*` is rewritten to `API_ORIGIN` (default http://localhost:4000, fixed at build time). The status page polls `/api/ready` every 5 seconds and shows API, Postgres and Redis up or down, with Postgres and Redis unknown when the API is unreachable. `bun --filter @relay/web dev` and `start` (standalone `server.js` on Bun) serve on port 3100. Owner checked.
 - Worker and queue (`@relay/worker`, `@relay/shared/queue`): BullMQ 6.7.10 with ioredis 6.1.0 per ADR 0001, on one `system` queue. `POST /ping` enqueues a ping (202, or 503 `queue_unavailable` within 2s while Redis is down) and `GET /ping/{id}` returns id, state (waiting, active, completed, failed), enqueuedAt and finishedAt, 404 once unknown or expired, 400 for a non-uuid id. Job ids are random uuids and pings expire after an hour. The worker logs each job, keeps reconnecting while Redis is down and stops cleanly on SIGINT/SIGTERM; `bun --filter @relay/worker dev` runs it and `bun run dev` starts it with the rest. The status page's Queue section sends a ping and shows it completed with the round-trip time, "no worker picked it up" after 10s without a worker, and "Queue unavailable" while Redis is down. A round-trip test runs the real worker against the Compose Redis on a throwaway queue. Owner checked.
+- Realtime (`@relay/shared/realtime`, `apps/worker/src/heartbeat.ts`, `apps/api/src/realtime.ts`, `apps/api/src/events.ts`): Server-Sent Events from Redis pub/sub per ADR 0001. The worker publishes `{ event: "heartbeat", data: { sentAt } }` to the `relay:system` channel every 3s. The API holds one ioredis subscriber per process, drops any message that fails the Zod schema, and fans the rest out to every client of `GET /events` (`text/event-stream`, documented in OpenAPI). Each stream opens with `retry: 3000`, sends a `: keep-alive` comment every 5s, and sets `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`; only `sentAt` leaves the API. The status page's Realtime section listens on `/api/events` and shows connecting, live with seconds since the last heartbeat, latency and count, "No heartbeat for N s: is the worker running?" after 10s, and "Connection lost: reconnecting" while the API is down, reopening the stream itself when the browser gives up. Events arrive one at a time through the rewrite under `next dev` and the standalone server, heartbeats resume after a Redis restart without restarting anything, and the API exits cleanly on SIGINT with streams open. Tests cover the frame format, keep-alive, unsubscribe on disconnect, and a real worker-to-API round trip on a throwaway channel against the Compose Redis. Owner checked.
+- Blank map (`apps/web/components/map/base-map.tsx`, `/map`): maplibre-gl 6.20.0 per ADR 0001 with OpenFreeMap's Liberty style, no key. `BaseMap` is the only place the map library is used; it centres on Leeds at zoom 12, adds the navigation control and keeps MapLibre's default attribution (OpenFreeMap, OpenMapTiles, OpenStreetMap). The /map page loads it client-only through `next/dynamic` with `ssr: false` and fills the content area; 6.2 adds the vans on top. The maplibre CSS survives the Turbopack Tailwind loader under `next dev` and the standalone server. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -37,7 +41,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.9 on.
+Everything in docs/ROADMAP.md from 0.12 on.
 
 ## Findings
 
@@ -64,6 +68,11 @@ Everything in docs/ROADMAP.md from 0.9 on.
 - BullMQ 6 loads ioredis as an optional peer, so apps/api and apps/worker list ioredis directly. `skipWaitingForReady` is not used: with `enableOfflineQueue: false` it fails BullMQ's start-up version check and the connection never recovers. A ping sent before the API has ever connected to Redis gets a 503 but may still be added once Redis comes up.
 - `@relay/api` has `@relay/worker` as a devDependency, only so the round-trip test runs the real worker processor.
 - The API now uses two Redis clients: Bun's RedisClient for the readiness ping and ioredis (through BullMQ) for the queue.
+- `GET /events` has no auth, like `/ready`, and carries only a timestamp on one system-wide channel. Phase 1 must put it behind a session and move to per-org channels; once job changes flow (4.6) it needs a tenant isolation test.
+- For 3.1: the worker heartbeat publishes every 3s, about 864K commands in a 30-day month if it never sleeps, above Upstash's 500K free. The hosted heartbeat must be off or much slower; hosted realtime is polling anyway (6.4).
+- `Bun.serve` closes a connection after 10s without data, so the API keep-alive must stay under 10s. `server.stop(true)` is needed on shutdown, because `stop()` waits for open event streams forever.
+- The API now has three Redis connections (Bun's RedisClient for readiness, ioredis through BullMQ, an ioredis subscriber) and the worker two (BullMQ, heartbeat publisher).
+- When the API is down the Next rewrite answers with an error page, not an event stream, so `EventSource` closes for good. The status page reopens it after 3s; backoff is 6.5.
 
 ## Needs your run
 

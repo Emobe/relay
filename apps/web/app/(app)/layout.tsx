@@ -11,7 +11,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           <SidebarTrigger />
           <span className="text-sm text-muted-foreground">Northline Couriers</span>
         </header>
-        <main className="p-6">{children}</main>
+        <main className="flex flex-1 flex-col p-6">{children}</main>
       </SidebarInset>
     </SidebarProvider>
   );
