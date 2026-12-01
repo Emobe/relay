@@ -3,6 +3,7 @@ import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
+import { signedOut, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
@@ -13,7 +14,7 @@ const deadPings: Pings = { enqueue: refused, get: refused };
 const realtime: Realtime = { subscribe: () => () => undefined };
 
 function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
-  return createApp({ checks, pings, realtime });
+  return createApp({ checks, pings, realtime, accounts: signedOut, webOrigin: WEB_ORIGIN });
 }
 
 async function get(path: string, checks?: Checks) {
@@ -82,6 +83,7 @@ describe("ping routes", () => {
   test("GET /ping/{id} is 400 when the id is not a uuid", async () => {
     const res = await app().request("/ping/1");
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ status: "invalid_request", fields: ["id"] });
   });
 
   test("GET /ping/{id} is 503 when the queue is down", async () => {
@@ -98,8 +100,12 @@ describe("OpenAPI", () => {
     const doc = body as { openapi: string; paths: Record<string, unknown> };
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
+      "/auth/sign-in",
+      "/auth/sign-out",
+      "/auth/sign-up",
       "/events",
       "/health",
+      "/me",
       "/ping",
       "/ping/{id}",
       "/ready",
@@ -108,6 +114,25 @@ describe("OpenAPI", () => {
       get: { responses: Record<string, { content: Record<string, unknown> }> };
     };
     expect(Object.keys(events.get.responses["200"]?.content ?? {})).toEqual(["text/event-stream"]);
+  });
+
+  test("no response schema has an id or org_id, and /me and /events need the session cookie", async () => {
+    const { body } = await get("/openapi.json");
+    const doc = body as {
+      paths: Record<string, Record<string, { security?: unknown }>>;
+      components: { schemas: Record<string, unknown>; securitySchemes: Record<string, unknown> };
+    };
+    const schemas = JSON.stringify(doc.components.schemas);
+    for (const field of ["orgId", "org_id", "userId", "organizationId", "token"]) {
+      expect(schemas).not.toContain(`"${field}"`);
+    }
+    expect(doc.components.securitySchemes["session"]).toEqual({
+      type: "apiKey",
+      in: "cookie",
+      name: "relay.session_token",
+    });
+    expect(doc.paths["/me"]?.["get"]?.security).toEqual([{ session: [] }]);
+    expect(doc.paths["/events"]?.["get"]?.security).toEqual([{ session: [] }]);
   });
 
   test("serves the docs viewer", async () => {

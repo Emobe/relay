@@ -2,9 +2,14 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { Scalar } from "@scalar/hono-api-reference";
 import { PingState } from "@relay/shared/queue";
 import { streamSSE } from "hono/streaming";
+import type { AppEnv } from "./app-env.ts";
+import type { Accounts } from "./auth/accounts.ts";
+import { registerAuthRoutes, securitySchemes, unauthenticated } from "./auth/routes.ts";
+import { requireSession } from "./auth/session.ts";
 import { type Check, withTimeout } from "./checks.ts";
 import { streamEvents } from "./events.ts";
 import type { Pings } from "./pings.ts";
+import { requireWebOrigin } from "./origin.ts";
 import type { Realtime } from "./realtime.ts";
 
 export interface Checks {
@@ -16,6 +21,9 @@ export interface Services {
   checks: Checks;
   pings: Pings;
   realtime: Realtime;
+  accounts: Accounts;
+  // The browser's origin: the only one allowed to send unsafe requests.
+  webOrigin: string;
 }
 
 const CheckStatus = z.enum(["up", "down"]);
@@ -89,6 +97,7 @@ const eventsRoute = createRoute({
   path: "/events",
   tags: ["System"],
   summary: "Event stream",
+  security: [{ session: [] }],
   description:
     'Server-Sent Events. Sends a `heartbeat` event with data `{ "sentAt": <ISO datetime> }` ' +
     "each time the worker publishes one, about every 3 seconds, and a keep-alive comment " +
@@ -98,6 +107,7 @@ const eventsRoute = createRoute({
       content: { "text/event-stream": { schema: z.string() } },
       description: "An open event stream",
     },
+    401: unauthenticated,
   },
 });
 
@@ -150,8 +160,24 @@ function queueDown(error: unknown) {
   return { status: "queue_unavailable" as const };
 }
 
-export function createApp({ checks, pings, realtime }: Services) {
-  const app = new OpenAPIHono();
+// Every invalid request gets the same body, naming the fields but never
+// echoing what was sent.
+function invalidRequest(result: { success: boolean; error?: z.ZodError }) {
+  if (result.success || result.error === undefined) return undefined;
+  const fields = [...new Set(result.error.issues.map((issue) => issue.path.join(".")))];
+  return { status: "invalid_request" as const, fields };
+}
+
+export function createApp({ checks, pings, realtime, accounts, webOrigin }: Services) {
+  const app = new OpenAPIHono<AppEnv>({
+    defaultHook: (result, c) => {
+      const body = invalidRequest(result);
+      if (body !== undefined) return c.json(body, 400);
+    },
+  });
+
+  app.use(requireWebOrigin(webOrigin));
+  app.openAPIRegistry.registerComponent("securitySchemes", "session", securitySchemes.session);
 
   app.openapi(healthRoute, (c) => c.json({ status: "ok" as const }, 200));
 
@@ -190,7 +216,7 @@ export function createApp({ checks, pings, realtime }: Services) {
   // A stream cannot be a typed JSON response, so the route is documented in the
   // spec and served by a plain handler.
   app.openAPIRegistry.registerPath(eventsRoute);
-  app.get("/events", (c) => {
+  app.get("/events", requireSession(accounts), (c) => {
     const res = streamSSE(c, (stream) => streamEvents(stream, realtime));
     // no-transform keeps compression from buffering the stream, and
     // X-Accel-Buffering does the same for nginx-style proxies.
@@ -198,6 +224,8 @@ export function createApp({ checks, pings, realtime }: Services) {
     res.headers.set("X-Accel-Buffering", "no");
     return res;
   });
+
+  registerAuthRoutes(app, accounts);
 
   app.doc31("/openapi.json", {
     openapi: "3.1.0",
