@@ -15,6 +15,8 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 0.10 Realtime.
 - 0.11 Blank map, including the worker URL fix.
 - 0.12 Dockerfiles and full-stack Compose profile.
+- 0.13 CI.
+- 0.14 Decision notes and README run instructions.
 
 ## Works
 
@@ -31,6 +33,8 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Realtime (`@relay/shared/realtime`, `apps/worker/src/heartbeat.ts`, `apps/api/src/realtime.ts`, `apps/api/src/events.ts`): Server-Sent Events from Redis pub/sub per ADR 0001. The worker publishes `{ event: "heartbeat", data: { sentAt } }` to the `relay:system` channel every 3s. The API holds one ioredis subscriber per process, drops any message that fails the Zod schema, and fans the rest out to every client of `GET /events` (`text/event-stream`, documented in OpenAPI). Each stream opens with `retry: 3000`, sends a `: keep-alive` comment every 5s, and sets `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`; only `sentAt` leaves the API. The status page's Realtime section listens on `/api/events` and shows connecting, live with seconds since the last heartbeat, latency and count, "No heartbeat for N s: is the worker running?" after 10s, and "Connection lost: reconnecting" while the API is down, reopening the stream itself when the browser gives up. Events arrive one at a time through the rewrite under `next dev` and the standalone server, heartbeats resume after a Redis restart without restarting anything, and the API exits cleanly on SIGINT with streams open. Tests cover the frame format, keep-alive, unsubscribe on disconnect, and a real worker-to-API round trip on a throwaway channel against the Compose Redis. Owner checked.
 - Blank map (`apps/web/components/map/base-map.tsx`, `/map`): maplibre-gl 6.20.0 per ADR 0001 with OpenFreeMap's Liberty style, no key. `BaseMap` is the only place the map library is used; it centres on Leeds at zoom 12, adds the navigation control and keeps MapLibre's default attribution (OpenFreeMap, OpenMapTiles, OpenStreetMap). The /map page loads it client-only through `next/dynamic` with `ssr: false` and fills the content area; 6.2 adds the vans on top. The maplibre CSS survives the Turbopack Tailwind loader under `next dev` and the standalone server. `BaseMap` sets MapLibre's worker URL to the worker asset Turbopack emits, and tiles render under `next dev`, the standalone server and the Docker image. Owner checked.
 - Docker (`apps/api/Dockerfile`, `apps/worker/Dockerfile`, `apps/web/Dockerfile`, `.dockerignore`, `compose.yaml`): one linux/amd64 image per deployable app, each a build stage on `oven/bun:1.4.5` and a runtime on `oven/bun:1.4.5-slim` running as `bun`. The api and worker images install only their own workspace's production dependencies (`bun install --frozen-lockfile --production --filter`) and run the TypeScript sources directly; the web image runs the standalone `server.js` on Bun on port 3100 with `API_ORIGIN` as a build argument (`http://api:4000` in Compose). `.dockerignore` keeps every `.env` except `.env.example`, `node_modules`, build output, `.git`, `.claude` and docs out of the build context. The `app` Compose profile adds `migrate` (one-shot from the api image), `api` (healthcheck on `/health`), `worker` and `web` (healthcheck on `/status`, after the api is healthy), with the `.env.example` defaults pointed at the `postgres` and `redis` service names; plain `docker compose up -d --wait` still starts only Postgres and Redis. `docker compose --profile app up -d --wait --build` brings it up with the status page all green (API, Postgres, Redis, queue ping, realtime heartbeat), the worker can be stopped and started with the status page following, and `down` stops in about a second. No `.env` is in the images. Owner checked.
+- CI (`.github/workflows/ci.yml`): GitHub Actions on pull requests to master and pushes to master, read-only token, no secrets, actions pinned to commit SHAs. The `check` job sets up Bun 1.4.5 from `packageManager`, then runs install with --frozen-lockfile, format:check, lint, typecheck, tests against the Compose Postgres and Redis (`docker compose up -d --wait postgres redis`) and build. The `docker` job builds the api, worker and web images for linux/amd64 without pushing. Owner checked.
+- Decision note and run instructions: docs/decisions/next-on-bun.md records where Next.js runs on Bun, what was tested, how to tell Bun from Next.js when something breaks (the standalone build served `/status` on Node 25.3.0), and the order and changes for switching web, API or worker to Node behind an ADR. The README's run instructions (install, Compose, migrate, `bun run dev`, the whole stack in Docker, checks) were followed by the owner. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -43,7 +47,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 0.13 on.
+Everything in docs/ROADMAP.md from 1.1 on.
 
 ## Findings
 
@@ -85,6 +89,9 @@ Everything in docs/ROADMAP.md from 0.13 on.
 - Headless Brave's `--screenshot` never writes a file on the /map page (the map keeps rendering). Screenshots and console output come from the DevTools protocol instead: `--remote-debugging-port` and `Page.captureScreenshot` from a small Bun script.
 - Turbopack rewrites `import.meta.url` inside maplibre-gl to a non-http URL, so MapLibre's own worker lookup returns an empty string. `BaseMap` calls `setWorkerUrl` with `new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url)`, which Turbopack emits under /_next/static/media and serves as application/javascript. The worker file is self-contained, so nothing else needs to load beside it.
 - /favicon.ico is a 404 on every page. There is no favicon yet.
+
+- The repo now has a GitHub remote (origin, Emobe/relay) and step PRs are merged there. The earlier finding that it is local only is out of date.
+- CI starts Postgres and Redis with Compose, not service containers, because service containers cannot pass Redis its no-persistence and noeviction flags.
 
 ## Needs your run
 

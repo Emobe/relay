@@ -1,0 +1,48 @@
+# The Gate from CLAUDE.md, plus a linux/amd64 build of every Dockerfile.
+# Free on a public repo (invariant 1). Uses no secrets: tests read .env.example.
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # packageManager in package.json pins Bun 1.4.5.
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run format:check
+      - run: bun run lint
+      - run: bun run typecheck
+      # The Compose services rather than service containers: Redis needs its
+      # no-persistence and noeviction flags, which service containers cannot set.
+      - run: docker compose up -d --wait postgres redis
+      - run: bun run test
+      - run: bun run build
+
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [api, worker, web]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Built, not pushed: publishing images is the release workflow (3.3).
+      - run: docker buildx build --platform linux/amd64 -f apps/${{ matrix.app }}/Dockerfile .
