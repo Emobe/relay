@@ -35,4 +35,14 @@ docker compose up -d --wait
 
 Apply migrations with `bun run db:migrate`. After changing `packages/db/src/schema.ts`, generate a migration with `bun run db:generate`.
 
+## Whole stack in Docker
+
+Each app has a Dockerfile (linux/amd64, on Bun). The `app` Compose profile builds them and runs migrations, the API, the worker and the web app alongside Postgres and Redis. Stop any local dev servers first, since it uses the same ports:
+
+```
+docker compose --profile app up -d --wait --build
+```
+
+The web app is on http://localhost:3100 and the API docs on http://localhost:4000/docs. `docker compose --profile app down` stops everything.
+
 Full run instructions come with roadmap item 0.14.
