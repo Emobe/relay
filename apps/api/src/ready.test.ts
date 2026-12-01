@@ -1,3 +1,4 @@
+import { testDb } from "@relay/db/testing";
 import { afterAll, describe, expect, test } from "bun:test";
 import { createDb } from "@relay/db/client";
 import { RedisClient } from "bun";
@@ -38,6 +39,7 @@ async function ready(database: typeof db, client: RedisClient) {
     pings,
     realtime,
     accounts: signedOut,
+    db: testDb.db,
     webOrigin: WEB_ORIGIN,
   });
   const res = await app.request("/ready");

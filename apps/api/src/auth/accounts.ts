@@ -1,5 +1,6 @@
 import type { Database } from "@relay/db/client";
 import { findMembership, undoSignUp } from "@relay/db/members";
+import type { OrgId } from "@relay/db/org-scope";
 import { Role } from "@relay/shared/auth";
 import { isAPIError } from "better-auth/api";
 import type { Auth } from "./auth.ts";
@@ -8,7 +9,7 @@ import type { Auth } from "./auth.ts";
 // server: responses carry only what `toMe` picks out (invariant 8).
 export interface Principal {
   userId: string;
-  orgId: string;
+  orgId: OrgId;
   role: Role;
   user: { name: string; email: string };
   organisation: { name: string };

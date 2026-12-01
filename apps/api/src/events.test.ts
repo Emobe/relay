@@ -1,3 +1,4 @@
+import { testDb } from "@relay/db/testing";
 import { afterAll, describe, expect, jest, test } from "bun:test";
 import type { RealtimeMessage } from "@relay/shared/realtime";
 import { startHeartbeat } from "@relay/worker/heartbeat";
@@ -41,6 +42,7 @@ async function open(realtime: Realtime) {
     pings,
     realtime,
     accounts: signedIn,
+    db: testDb.db,
     webOrigin: WEB_ORIGIN,
   }).request("/events");
   if (res.body === null) throw new Error("no body");
@@ -72,6 +74,7 @@ describe("GET /events", () => {
       pings,
       realtime: hub.realtime,
       accounts: signedOut,
+      db: testDb.db,
       webOrigin: WEB_ORIGIN,
     });
     const res = await app.request("/events");

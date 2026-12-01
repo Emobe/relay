@@ -1,13 +1,15 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+import type { Database } from "@relay/db/client";
 import { Scalar } from "@scalar/hono-api-reference";
 import { PingState } from "@relay/shared/queue";
 import { streamSSE } from "hono/streaming";
 import type { AppEnv } from "./app-env.ts";
 import type { Accounts } from "./auth/accounts.ts";
-import { registerAuthRoutes, securitySchemes, unauthenticated } from "./auth/routes.ts";
+import { notFound, registerAuthRoutes, securitySchemes, unauthenticated } from "./auth/routes.ts";
 import { requireSession } from "./auth/session.ts";
 import { type Check, withTimeout } from "./checks.ts";
 import { streamEvents } from "./events.ts";
+import { registerMemberRoutes } from "./members.ts";
 import type { Pings } from "./pings.ts";
 import { requireWebOrigin } from "./origin.ts";
 import type { Realtime } from "./realtime.ts";
@@ -22,6 +24,7 @@ export interface Services {
   pings: Pings;
   realtime: Realtime;
   accounts: Accounts;
+  db: Database;
   // The browser's origin: the only one allowed to send unsafe requests.
   webOrigin: string;
 }
@@ -49,8 +52,6 @@ const PingResponse = z
 const QueueUnavailable = z
   .object({ status: z.literal("queue_unavailable") })
   .openapi("QueueUnavailable");
-
-const NotFound = z.object({ status: z.literal("not_found") }).openapi("NotFound");
 
 const unavailable = {
   content: { "application/json": { schema: QueueUnavailable } },
@@ -84,10 +85,7 @@ const getPingRoute = createRoute({
       content: { "application/json": { schema: PingResponse } },
       description: "The ping's current state",
     },
-    404: {
-      content: { "application/json": { schema: NotFound } },
-      description: "No such ping, or it has expired",
-    },
+    404: notFound("No such ping, or it has expired"),
     503: unavailable,
   },
 });
@@ -168,7 +166,7 @@ function invalidRequest(result: { success: boolean; error?: z.ZodError }) {
   return { status: "invalid_request" as const, fields };
 }
 
-export function createApp({ checks, pings, realtime, accounts, webOrigin }: Services) {
+export function createApp({ checks, pings, realtime, accounts, db, webOrigin }: Services) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       const body = invalidRequest(result);
@@ -226,6 +224,7 @@ export function createApp({ checks, pings, realtime, accounts, webOrigin }: Serv
   });
 
   registerAuthRoutes(app, accounts);
+  registerMemberRoutes(app, accounts, db);
 
   app.doc31("/openapi.json", {
     openapi: "3.1.0",

@@ -1,3 +1,4 @@
+import { fakeOrgId } from "@relay/db/testing";
 import type { Accounts, Principal } from "./auth/accounts.ts";
 
 // Shared by the API tests that are not about auth.
@@ -15,7 +16,7 @@ export const signedOut: Accounts = {
 
 export const principal: Principal = {
   userId: "00000000-0000-4000-8000-000000000001",
-  orgId: "00000000-0000-4000-8000-000000000002",
+  orgId: fakeOrgId("00000000-0000-4000-8000-000000000002"),
   role: "dispatcher",
   user: { name: "Test Dispatcher", email: "dispatcher@example.test" },
   organisation: { name: "Test Couriers" },

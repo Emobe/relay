@@ -1,89 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import { account, member, organization, session, user } from "@relay/db/schema";
-import { testDb, type Tx, withRollback } from "@relay/db/testing";
-import { createApp } from "../app.ts";
-import type { Check } from "../checks.ts";
-import type { Pings } from "../pings.ts";
-import type { Realtime } from "../realtime.ts";
+import { testDb, withRollback } from "@relay/db/testing";
+import {
+  ana,
+  appFor,
+  appOn,
+  ben,
+  type Person,
+  send,
+  sessionCookie,
+  signUp,
+  TEST_SECRET,
+} from "../tenancy-testing.ts";
 import { WEB_ORIGIN } from "../testing.ts";
-import { type Accounts, createAccounts } from "./accounts.ts";
+import { createAccounts } from "./accounts.ts";
 import { createAuth } from "./auth.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait). Each
 // test runs Better Auth on a transaction that is rolled back afterwards.
 
-const up: Check = () => Promise.resolve();
-const pings: Pings = {
-  enqueue: () => Promise.reject(new Error("not used")),
-  get: () => Promise.resolve(undefined),
-};
-const realtime: Realtime = { subscribe: () => () => undefined };
-const secret = "test-only-secret-at-least-32-characters";
-
-function appFor(accounts: Accounts) {
-  return createApp({
-    checks: { database: up, redis: up },
-    pings,
-    realtime,
-    accounts,
-    webOrigin: WEB_ORIGIN,
-  });
-}
-
-function setup(tx: Tx) {
-  const auth = createAuth({ db: tx, webOrigin: WEB_ORIGIN, secret });
-  return appFor(createAccounts(auth, tx));
-}
-
-type App = ReturnType<typeof setup>;
-
-const ana = {
-  name: "Ana Test",
-  email: "ana@example.test",
-  password: "correct horse battery",
-  organisationName: "Ana Couriers",
-};
-const ben = {
-  name: "Ben Test",
-  email: "ben@example.test",
-  password: "another long password",
-  organisationName: "Ben Freight",
-};
-
-interface Send {
-  body?: unknown;
-  cookie?: string;
-  origin?: string;
-  ip?: string;
-}
-
-function send(app: App, method: string, path: string, { body, cookie, origin, ip }: Send = {}) {
-  const headers = new Headers();
-  if (body !== undefined) headers.set("content-type", "application/json");
-  if (cookie !== undefined) headers.set("cookie", cookie);
-  if (origin !== undefined) headers.set("origin", origin);
-  if (ip !== undefined) headers.set("x-forwarded-for", ip);
-  return app.request(path, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-}
-
-// The name=value part of the session cookie, as a browser would send it back.
-function sessionCookie(res: Response): string {
-  const found = res.headers.getSetCookie().find((c) => c.startsWith("relay.session_token="));
-  if (found === undefined) throw new Error("no session cookie");
-  return found.split(";")[0] ?? "";
-}
-
-async function signUp(app: App, who = ana) {
-  const res = await send(app, "POST", "/auth/sign-up", { body: who, origin: WEB_ORIGIN });
-  expect(res.status).toBe(201);
-  return sessionCookie(res);
-}
-
-const meOf = (who: typeof ana, role = "admin") => ({
+const meOf = (who: Person, role = "admin") => ({
   user: { name: who.name, email: who.email },
   organisation: { name: who.organisationName },
   role,
@@ -92,7 +28,7 @@ const meOf = (who: typeof ana, role = "admin") => ({
 describe("POST /auth/sign-up", () => {
   test("creates the user, their organisation and an admin membership, and signs in", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       const res = await send(app, "POST", "/auth/sign-up", { body: ana, origin: WEB_ORIGIN });
       expect(res.status).toBe(201);
       const text = await res.text();
@@ -122,7 +58,7 @@ describe("POST /auth/sign-up", () => {
 
   test("is 409 when the email is taken, and adds nothing", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       await signUp(app);
       const res = await send(app, "POST", "/auth/sign-up", {
         body: { ...ana, email: "ANA@example.test", organisationName: "Second Org" },
@@ -136,7 +72,7 @@ describe("POST /auth/sign-up", () => {
 
   test("is 400 naming the invalid fields, without echoing them", async () => {
     await withRollback(async (tx) => {
-      const res = await send(setup(tx), "POST", "/auth/sign-up", {
+      const res = await send(appOn(tx), "POST", "/auth/sign-up", {
         body: { ...ana, email: "not-an-email", password: "short" },
       });
       expect(res.status).toBe(400);
@@ -154,7 +90,7 @@ describe("POST /auth/sign-up", () => {
 describe("POST /auth/sign-in", () => {
   test("signs in with the right password", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       await signUp(app);
       const res = await send(app, "POST", "/auth/sign-in", {
         body: { email: ana.email, password: ana.password },
@@ -172,7 +108,7 @@ describe("POST /auth/sign-in", () => {
 
   test("is 401 for a wrong password or an unknown email, the same either way", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       await signUp(app);
       for (const body of [
         { email: ana.email, password: "wrong password" },
@@ -190,7 +126,7 @@ describe("POST /auth/sign-in", () => {
 describe("GET /me", () => {
   test("is 401 without a session cookie or with a made-up one", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       for (const options of [{}, { cookie: "relay.session_token=made-up.value" }]) {
         const res = await send(app, "GET", "/me", options);
         expect(res.status).toBe(401);
@@ -201,7 +137,7 @@ describe("GET /me", () => {
 
   test("each user sees only their own organisation", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       const anaCookie = await signUp(app, ana);
       const benCookie = await signUp(app, ben);
       expect(await (await send(app, "GET", "/me", { cookie: anaCookie })).json()).toEqual(
@@ -217,7 +153,7 @@ describe("GET /me", () => {
 describe("POST /auth/sign-out", () => {
   test("ends the session, clears the cookie, and the old cookie stops working", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       const cookie = await signUp(app);
       const res = await send(app, "POST", "/auth/sign-out", { cookie, origin: WEB_ORIGIN });
       expect(res.status).toBe(204);
@@ -230,7 +166,7 @@ describe("POST /auth/sign-out", () => {
 
   test("is 204 without a session", async () => {
     await withRollback(async (tx) => {
-      const res = await send(setup(tx), "POST", "/auth/sign-out");
+      const res = await send(appOn(tx), "POST", "/auth/sign-out");
       expect(res.status).toBe(204);
     });
   });
@@ -239,7 +175,7 @@ describe("POST /auth/sign-out", () => {
 describe("rate limits", () => {
   test("the 6th sign-in for one email within a minute is 429, even from other addresses", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       await signUp(app);
       const attempt = (n: number) =>
         send(app, "POST", "/auth/sign-in", {
@@ -262,7 +198,7 @@ describe("rate limits", () => {
 
   test("the 21st sign-in from one address within a minute is 429", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       const attempt = (n: number) =>
         send(app, "POST", "/auth/sign-in", {
           body: { email: `user${String(n)}@example.test`, password: "wrong password" },
@@ -275,7 +211,7 @@ describe("rate limits", () => {
 
   test("the 6th sign-up from one address within an hour is 429", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       const attempt = (n: number) =>
         send(app, "POST", "/auth/sign-up", {
           body: { ...ana, email: `user${String(n)}@example.test` },
@@ -291,7 +227,7 @@ describe("rate limits", () => {
 describe("origin check", () => {
   test("refuses sign-in from a page on another origin, JSON or form", async () => {
     await withRollback(async (tx) => {
-      const app = setup(tx);
+      const app = appOn(tx);
       await signUp(app);
       const json = await send(app, "POST", "/auth/sign-in", {
         body: { email: ana.email, password: ana.password },
@@ -335,8 +271,8 @@ describe("sign-up atomicity against the real pool", () => {
       create trigger refuse_${run} before insert on member
         for each row execute function refuse_${run}();`);
     try {
-      const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret });
-      const app = appFor(createAccounts(auth, db));
+      const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret: TEST_SECRET });
+      const app = appFor(createAccounts(auth, db), db);
       const res = await app.request("/auth/sign-up", {
         method: "POST",
         headers: { "content-type": "application/json" },

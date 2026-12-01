@@ -42,7 +42,7 @@ const SignInBody = z
 const status = <T extends string>(name: string, value: T) =>
   z.object({ status: z.literal(value) }).openapi(name);
 
-const json = <T extends z.ZodType>(schema: T, description: string) => ({
+export const json = <T extends z.ZodType>(schema: T, description: string) => ({
   content: { "application/json": { schema } },
   description,
 });
@@ -67,6 +67,8 @@ export const unauthenticated = json(
   status("Unauthenticated", "unauthenticated"),
   "No valid session",
 );
+const NotFound = status("NotFound", "not_found");
+export const notFound = (description: string) => json(NotFound, description);
 const signedIn = (description: string) => ({
   ...json(Me, description),
   headers: z.object({ "Set-Cookie": z.string() }),

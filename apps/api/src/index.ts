@@ -27,6 +27,7 @@ const app = createApp({
   pings: queue.pings,
   realtime: events.realtime,
   accounts: createAccounts(auth, db),
+  db,
   webOrigin: env.WEB_ORIGIN,
 });
 
