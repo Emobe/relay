@@ -1,3 +1,4 @@
+import { testDb } from "@relay/db/testing";
 import { afterAll, describe, expect, test } from "bun:test";
 import { PingResult } from "@relay/shared/queue";
 import { createPingWorker } from "@relay/worker/ping";
@@ -22,7 +23,7 @@ const dead = createPings("redis://127.0.0.1:1", queueName);
 const worker = createPingWorker(redisUrl, queueName);
 // Reads the queue directly, to check the worker's result and to clean up.
 const inspect = new Queue(queueName, { connection: { url: redisUrl } });
-const services = { checks, realtime, accounts: signedOut, webOrigin: WEB_ORIGIN };
+const services = { checks, realtime, accounts: signedOut, db: testDb.db, webOrigin: WEB_ORIGIN };
 const app = createApp({ ...services, pings: live.pings });
 
 afterAll(async () => {

@@ -1,3 +1,4 @@
+import { testDb } from "@relay/db/testing";
 import { describe, expect, test } from "bun:test";
 import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
@@ -14,7 +15,14 @@ const deadPings: Pings = { enqueue: refused, get: refused };
 const realtime: Realtime = { subscribe: () => () => undefined };
 
 function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
-  return createApp({ checks, pings, realtime, accounts: signedOut, webOrigin: WEB_ORIGIN });
+  return createApp({
+    checks,
+    pings,
+    realtime,
+    accounts: signedOut,
+    db: testDb.db,
+    webOrigin: WEB_ORIGIN,
+  });
 }
 
 async function get(path: string, checks?: Checks) {
@@ -106,6 +114,8 @@ describe("OpenAPI", () => {
       "/events",
       "/health",
       "/me",
+      "/members",
+      "/members/{id}",
       "/ping",
       "/ping/{id}",
       "/ready",
@@ -116,7 +126,7 @@ describe("OpenAPI", () => {
     expect(Object.keys(events.get.responses["200"]?.content ?? {})).toEqual(["text/event-stream"]);
   });
 
-  test("no response schema has an id or org_id, and /me and /events need the session cookie", async () => {
+  test("no response schema has an internal id or org_id, and signed-in routes need the session cookie", async () => {
     const { body } = await get("/openapi.json");
     const doc = body as {
       paths: Record<string, Record<string, { security?: unknown }>>;
@@ -131,8 +141,9 @@ describe("OpenAPI", () => {
       in: "cookie",
       name: "relay.session_token",
     });
-    expect(doc.paths["/me"]?.["get"]?.security).toEqual([{ session: [] }]);
-    expect(doc.paths["/events"]?.["get"]?.security).toEqual([{ session: [] }]);
+    for (const path of ["/me", "/events", "/members", "/members/{id}"]) {
+      expect(doc.paths[path]?.["get"]?.security).toEqual([{ session: [] }]);
+    }
   });
 
   test("serves the docs viewer", async () => {

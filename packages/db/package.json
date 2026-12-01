@@ -6,6 +6,7 @@
     "./client": "./src/client.ts",
     "./members": "./src/members.ts",
     "./migrate": "./src/migrate.ts",
+    "./org-scope": "./src/org-scope.ts",
     "./schema": "./src/schema/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/setup": "./src/testing/setup.ts"
