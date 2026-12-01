@@ -7,6 +7,7 @@ import type { Check } from "./checks.ts";
 import { KEEP_ALIVE_MS } from "./events.ts";
 import type { Pings } from "./pings.ts";
 import { createRealtime, type Listener, type Realtime } from "./realtime.ts";
+import { signedIn, signedOut, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const checks = { database: up, redis: up };
@@ -35,7 +36,13 @@ function fakeRealtime() {
 }
 
 async function open(realtime: Realtime) {
-  const res = await createApp({ checks, pings, realtime }).request("/events");
+  const res = await createApp({
+    checks,
+    pings,
+    realtime,
+    accounts: signedIn,
+    webOrigin: WEB_ORIGIN,
+  }).request("/events");
   if (res.body === null) throw new Error("no body");
   return { res, reader: res.body.pipeThrough(new TextDecoderStream()).getReader() };
 }
@@ -58,6 +65,21 @@ async function readUntil(reader: Reader, until: string) {
 const sentAt = "2026-11-30T09:00:00.000Z";
 
 describe("GET /events", () => {
+  test("is 401 without a session, and never subscribes", async () => {
+    const hub = fakeRealtime();
+    const app = createApp({
+      checks,
+      pings,
+      realtime: hub.realtime,
+      accounts: signedOut,
+      webOrigin: WEB_ORIGIN,
+    });
+    const res = await app.request("/events");
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ status: "unauthenticated" });
+    expect(hub.listeners.size).toBe(0);
+  });
+
   test("opens an unbuffered event stream with a retry time", async () => {
     const { res, reader } = await open(fakeRealtime().realtime);
     expect(res.status).toBe(200);

@@ -27,12 +27,18 @@ describe("PostGIS", () => {
     });
   });
 
-  test("the migration that enables it is recorded", async () => {
+  test("every migration, including the one that enables it, is recorded", async () => {
+    const journal = (await Bun.file(
+      new URL("../drizzle/meta/_journal.json", import.meta.url),
+    ).json()) as {
+      entries: { tag: string }[];
+    };
+    expect(journal.entries[0]?.tag).toBe("0000_enable_postgis");
     await withRollback(async (tx) => {
       const rows = await tx.execute<{ count: number }>(
         sql`select count(*)::int as count from drizzle.__drizzle_migrations`,
       );
-      expect(rows[0]?.count).toBe(1);
+      expect(rows[0]?.count).toBe(journal.entries.length);
     });
   });
 });

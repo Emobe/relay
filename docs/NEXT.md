@@ -7,8 +7,7 @@ Stacking: off
 
 ## Where to resume
 
-1. 0.13 (CI) is approved. The owner commits the merge of origin/master into step/0.13-ci, pushes it and merges the PR into master, then runs /next.
-2. Phase 0 is then complete: 0.1 to 0.14 are all in the Done list of docs/STATUS.md.
-3. Optional: add a README line under Checks saying CI runs the Gate and the image builds on every PR. It was left out of 0.13 to avoid a conflict with 0.14's README rewrite.
-4. Phase 1 starts with /adr 1.1 (Opus, high effort): sessions between web and API through the first-party rewrite, storing organisations and roles, and enforcing org scoping. ADR 0001 already allows better-auth.
-5. The findings in docs/STATUS.md hold notes for Phase 1: the ping routes and `GET /events` need auth, and `/events` moves to per-org channels.
+1. ADR 0003 (Auth and tenancy) is drafted with Status: Proposed. The owner reviews it and sets it to Accepted or Rejected, then runs /next.
+2. Once 0003 is Accepted, 1.1 is done and the next item is 1.2 (Auth in the API), built per ADR 0003: Better Auth as a library behind the API's own routes, Hono's csrf() middleware, an in-memory sign-in limiter, the auth tables in packages/db, and new `WEB_ORIGIN` and `BETTER_AUTH_SECRET` variables for apps/api.
+3. 1.6 (Invitations) needs its own ADR first: a local mail catcher in Compose and an SMTP client are not covered by ADR 0001 or 0003.
+4. Optional, carried over: add a README line under Checks saying CI runs the Gate and the image builds on every PR.

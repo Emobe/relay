@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./auth": "./src/auth.ts",
     "./env": "./src/env.ts",
     "./queue": "./src/queue.ts",
     "./realtime": "./src/realtime.ts"

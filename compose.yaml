@@ -83,6 +83,10 @@ services:
     environment:
       <<: *app-env
       PORT: "4000"
+      # The browser reaches the web app on the host, so this is its origin.
+      WEB_ORIGIN: http://localhost:3100
+      # The local-only placeholder from .env.example, not a secret.
+      BETTER_AUTH_SECRET: local-only-placeholder-not-a-secret-0000
     ports:
       - "127.0.0.1:4000:4000"
     healthcheck:

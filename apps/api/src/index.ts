@@ -3,6 +3,8 @@ import { SYSTEM_QUEUE } from "@relay/shared/queue";
 import { SYSTEM_CHANNEL } from "@relay/shared/realtime";
 import { RedisClient } from "bun";
 import { createApp } from "./app.ts";
+import { createAccounts } from "./auth/accounts.ts";
+import { createAuth } from "./auth/auth.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
 import { env } from "./env.ts";
 import { createPings } from "./pings.ts";
@@ -18,13 +20,21 @@ const redis = new RedisClient(env.REDIS_URL, {
 const queue = createPings(env.REDIS_URL, SYSTEM_QUEUE);
 const events = createRealtime(env.REDIS_URL, SYSTEM_CHANNEL);
 
+const auth = createAuth({ db, webOrigin: env.WEB_ORIGIN, secret: env.BETTER_AUTH_SECRET });
+
 const app = createApp({
   checks: { database: databaseCheck(db), redis: redisCheck(redis) },
   pings: queue.pings,
   realtime: events.realtime,
+  accounts: createAccounts(auth, db),
+  webOrigin: env.WEB_ORIGIN,
 });
 
-const server = Bun.serve({ port: env.PORT, fetch: app.fetch });
+// The socket's address goes to the app for rate limiting when no proxy is in front.
+const server = Bun.serve({
+  port: env.PORT,
+  fetch: (request, bun) => app.fetch(request, { ip: bun.requestIP(request)?.address }),
+});
 console.log(`api listening on http://localhost:${String(server.port)}`);
 
 async function shutdown() {

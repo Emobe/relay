@@ -6,6 +6,7 @@ import { createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import { createPings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
+import { signedOut, WEB_ORIGIN } from "./testing.ts";
 
 // Integration: needs the Compose Redis (docker compose up -d --wait). Each run
 // uses its own queue, so a dev worker on the real queue never takes these jobs.
@@ -21,7 +22,8 @@ const dead = createPings("redis://127.0.0.1:1", queueName);
 const worker = createPingWorker(redisUrl, queueName);
 // Reads the queue directly, to check the worker's result and to clean up.
 const inspect = new Queue(queueName, { connection: { url: redisUrl } });
-const app = createApp({ checks, pings: live.pings, realtime });
+const services = { checks, realtime, accounts: signedOut, webOrigin: WEB_ORIGIN };
+const app = createApp({ ...services, pings: live.pings });
 
 afterAll(async () => {
   await worker.close();
@@ -63,7 +65,7 @@ describe("ping round trip against the Compose Redis", () => {
   });
 
   test("POST /ping is 503 when Redis is unreachable", async () => {
-    const res = await createApp({ checks, pings: dead.pings, realtime }).request("/ping", {
+    const res = await createApp({ ...services, pings: dead.pings }).request("/ping", {
       method: "POST",
     });
     expect(res.status).toBe(503);
