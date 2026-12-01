@@ -17,6 +17,8 @@ COPY packages/sim/package.json packages/sim/
 # not shipped; the runtime gets only the traced standalone output.
 RUN bun install --frozen-lockfile
 COPY packages/config packages/config
+# The web app imports @relay/shared (role names), compiled into the bundle.
+COPY packages/shared packages/shared
 COPY apps/web apps/web
 # Rewrites are fixed at build time, so the API's address is baked in here.
 ARG API_ORIGIN=http://api:4000

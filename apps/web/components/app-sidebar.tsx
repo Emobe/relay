@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -14,6 +15,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar";
 import { appScreens, publicScreens, systemScreens, type Screen } from "./screens";
+import { UserMenu } from "./user-menu";
 
 function ScreenGroup({ label, screens }: { label: string; screens: Screen[] }) {
   const pathname = usePathname();
@@ -55,6 +57,9 @@ export function AppSidebar() {
         <ScreenGroup label="Public" screens={publicScreens} />
         <ScreenGroup label="System" screens={systemScreens} />
       </SidebarContent>
+      <SidebarFooter>
+        <UserMenu />
+      </SidebarFooter>
     </Sidebar>
   );
 }

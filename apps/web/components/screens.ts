@@ -2,7 +2,6 @@ import {
   Activity,
   BarChart3,
   KanbanSquare,
-  LogIn,
   Map,
   MapPin,
   Package,
@@ -30,7 +29,6 @@ export const appScreens: Screen[] = [
 ];
 
 export const publicScreens: Screen[] = [
-  { title: "Sign in", href: "/sign-in", icon: LogIn, builtIn: "1.3" },
   { title: "Tracking", href: "/track", icon: MapPin, builtIn: "8.2" },
 ];
 
