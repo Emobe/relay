@@ -7,7 +7,7 @@ import { createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import { createPings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { signedOut, WEB_ORIGIN } from "./testing.ts";
+import { signedInAdmin, WEB_ORIGIN } from "./testing.ts";
 
 // Integration: needs the Compose Redis (docker compose up -d --wait). Each run
 // uses its own queue, so a dev worker on the real queue never takes these jobs.
@@ -23,7 +23,13 @@ const dead = createPings("redis://127.0.0.1:1", queueName);
 const worker = createPingWorker(redisUrl, queueName);
 // Reads the queue directly, to check the worker's result and to clean up.
 const inspect = new Queue(queueName, { connection: { url: redisUrl } });
-const services = { checks, realtime, accounts: signedOut, db: testDb.db, webOrigin: WEB_ORIGIN };
+const services = {
+  checks,
+  realtime,
+  accounts: signedInAdmin,
+  db: testDb.db,
+  webOrigin: WEB_ORIGIN,
+};
 const app = createApp({ ...services, pings: live.pings });
 
 afterAll(async () => {

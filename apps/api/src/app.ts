@@ -5,7 +5,14 @@ import { PingState } from "@relay/shared/queue";
 import { streamSSE } from "hono/streaming";
 import type { AppEnv } from "./app-env.ts";
 import type { Accounts } from "./auth/accounts.ts";
-import { notFound, registerAuthRoutes, securitySchemes, unauthenticated } from "./auth/routes.ts";
+import { requireRole } from "./auth/roles.ts";
+import {
+  forbiddenRole,
+  notFound,
+  registerAuthRoutes,
+  securitySchemes,
+  unauthenticated,
+} from "./auth/routes.ts";
 import { requireSession } from "./auth/session.ts";
 import { type Check, withTimeout } from "./checks.ts";
 import { streamEvents } from "./events.ts";
@@ -63,12 +70,15 @@ const createPingRoute = createRoute({
   path: "/ping",
   tags: ["System"],
   summary: "Enqueue a ping",
-  description: "Puts one ping job on the queue for the worker to handle.",
+  description: "Puts one ping job on the queue for the worker to handle. Admins only.",
+  security: [{ session: [] }],
   responses: {
     202: {
       content: { "application/json": { schema: PingResponse } },
       description: "The ping is on the queue",
     },
+    401: unauthenticated,
+    403: forbiddenRole,
     503: unavailable,
   },
 });
@@ -78,13 +88,18 @@ const getPingRoute = createRoute({
   path: "/ping/{id}",
   tags: ["System"],
   summary: "Ping status",
-  description: "Where a ping is: waiting, active, completed or failed. Pings expire after an hour.",
+  description:
+    "Where a ping is: waiting, active, completed or failed. Pings expire after an hour. " +
+    "Admins only.",
+  security: [{ session: [] }],
   request: { params: z.object({ id: z.uuid() }) },
   responses: {
     200: {
       content: { "application/json": { schema: PingResponse } },
       description: "The ping's current state",
     },
+    401: unauthenticated,
+    403: forbiddenRole,
     404: notFound("No such ping, or it has expired"),
     503: unavailable,
   },
@@ -191,6 +206,12 @@ export function createApp({ checks, pings, realtime, accounts, db, webOrigin }: 
     };
     return ready ? c.json(body, 200) : c.json(body, 503);
   });
+
+  // Pings are system jobs on one queue, not business records, so they are not
+  // org-scoped. Registered before the handlers, so it runs ahead of them.
+  const adminOnly = [requireSession(accounts), requireRole("admin")] as const;
+  app.use("/ping", ...adminOnly);
+  app.use("/ping/*", ...adminOnly);
 
   app.openapi(createPingRoute, async (c) => {
     try {

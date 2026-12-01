@@ -1,5 +1,5 @@
 import type { Role } from "@relay/shared/auth";
-import { TransactionRollbackError } from "drizzle-orm";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import { createDb, type Database, type Db, type Tx } from "../client.ts";
 import { env } from "../env.ts";
 import type { OrgId } from "../org-scope.ts";
@@ -63,4 +63,17 @@ export async function addTestMember(
     .returning({ id: member.id });
   if (row === undefined) throw new Error("member not created");
   return row.id;
+}
+
+// Gives the user with this email a new role in their organisation, the way 1.6
+// will let an admin. Lets API tests make a dispatcher out of a real sign-up.
+export async function setTestRole(db: Database, email: string, role: Role): Promise<void> {
+  const [found] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+  if (found === undefined) throw new Error(`no user ${email}`);
+  const updated = await db
+    .update(member)
+    .set({ role })
+    .where(eq(member.userId, found.id))
+    .returning({ id: member.id });
+  if (updated.length !== 1) throw new Error(`${email} has no membership`);
 }
