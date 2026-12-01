@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { account, member, organization, session, user } from "@relay/db/schema";
-import { testDb, withRollback } from "@relay/db/testing";
+import { testDb, type Tx, withRollback } from "@relay/db/testing";
 import {
   ana,
   appFor,
@@ -19,6 +19,22 @@ import { createAuth } from "./auth.ts";
 // Integration: needs the Compose Postgres (docker compose up -d --wait). Each
 // test runs Better Auth on a transaction that is rolled back afterwards.
 
+// The local database may already hold the owner's own sign-ups, so tests look
+// only at the rows written after existingIds was taken. Ids are uuids, so one
+// set covers every table.
+async function existingIds(tx: Tx): Promise<Set<string>> {
+  const tables = await Promise.all([
+    tx.select({ id: user.id }).from(user),
+    tx.select({ id: organization.id }).from(organization),
+    tx.select({ id: member.id }).from(member),
+    tx.select({ id: session.id }).from(session),
+  ]);
+  return new Set(tables.flat().map((row) => row.id));
+}
+
+const added = <T extends { id: string }>(rows: T[], before: Set<string>) =>
+  rows.filter((row) => !before.has(row.id));
+
 const meOf = (who: Person, role = "admin") => ({
   user: { name: who.name, email: who.email },
   organisation: { name: who.organisationName },
@@ -28,15 +44,16 @@ const meOf = (who: Person, role = "admin") => ({
 describe("POST /auth/sign-up", () => {
   test("creates the user, their organisation and an admin membership, and signs in", async () => {
     await withRollback(async (tx) => {
+      const before = await existingIds(tx);
       const app = appOn(tx);
       const res = await send(app, "POST", "/auth/sign-up", { body: ana, origin: WEB_ORIGIN });
       expect(res.status).toBe(201);
       const text = await res.text();
       expect(JSON.parse(text)).toEqual(meOf(ana));
 
-      const [created] = await tx.select().from(user);
-      const memberships = await tx.select().from(member);
-      const orgs = await tx.select().from(organization);
+      const [created] = added(await tx.select().from(user), before);
+      const memberships = added(await tx.select().from(member), before);
+      const orgs = added(await tx.select().from(organization), before);
       expect(created).toBeDefined();
       expect(memberships).toHaveLength(1);
       expect(memberships[0]?.userId).toBe(created?.id ?? "");
@@ -45,7 +62,7 @@ describe("POST /auth/sign-up", () => {
       expect(memberships[0]?.organizationId).toBe(orgs[0]?.id ?? "");
 
       // Nothing internal in the body: no ids, no session token (invariant 8).
-      const [row] = await tx.select().from(session);
+      const [row] = added(await tx.select().from(session), before);
       for (const hidden of [created?.id, orgs[0]?.id, row?.token]) {
         expect(text).not.toContain(String(hidden));
       }
@@ -58,6 +75,7 @@ describe("POST /auth/sign-up", () => {
 
   test("is 409 when the email is taken, and adds nothing", async () => {
     await withRollback(async (tx) => {
+      const before = await existingIds(tx);
       const app = appOn(tx);
       await signUp(app);
       const res = await send(app, "POST", "/auth/sign-up", {
@@ -65,13 +83,14 @@ describe("POST /auth/sign-up", () => {
       });
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ status: "email_taken" });
-      expect(await tx.select().from(user)).toHaveLength(1);
-      expect(await tx.select().from(organization)).toHaveLength(1);
+      expect(added(await tx.select().from(user), before)).toHaveLength(1);
+      expect(added(await tx.select().from(organization), before)).toHaveLength(1);
     });
   });
 
   test("is 400 naming the invalid fields, without echoing them", async () => {
     await withRollback(async (tx) => {
+      const before = await existingIds(tx);
       const res = await send(appOn(tx), "POST", "/auth/sign-up", {
         body: { ...ana, email: "not-an-email", password: "short" },
       });
@@ -82,7 +101,7 @@ describe("POST /auth/sign-up", () => {
         fields: ["email", "password"],
       });
       expect(text).not.toContain("short");
-      expect(await tx.select().from(user)).toEqual([]);
+      expect(added(await tx.select().from(user), before)).toEqual([]);
     });
   });
 });
@@ -153,13 +172,14 @@ describe("GET /me", () => {
 describe("POST /auth/sign-out", () => {
   test("ends the session, clears the cookie, and the old cookie stops working", async () => {
     await withRollback(async (tx) => {
+      const before = await existingIds(tx);
       const app = appOn(tx);
       const cookie = await signUp(app);
       const res = await send(app, "POST", "/auth/sign-out", { cookie, origin: WEB_ORIGIN });
       expect(res.status).toBe(204);
       const cleared = res.headers.getSetCookie().find((c) => c.startsWith("relay.session_token="));
       expect(cleared).toContain("Max-Age=0");
-      expect(await tx.select().from(session)).toEqual([]);
+      expect(added(await tx.select().from(session), before)).toEqual([]);
       expect((await send(app, "GET", "/me", { cookie })).status).toBe(401);
     });
   });
@@ -211,6 +231,7 @@ describe("rate limits", () => {
 
   test("the 6th sign-up from one address within an hour is 429", async () => {
     await withRollback(async (tx) => {
+      const before = await existingIds(tx);
       const app = appOn(tx);
       const attempt = (n: number) =>
         send(app, "POST", "/auth/sign-up", {
@@ -219,7 +240,7 @@ describe("rate limits", () => {
         });
       for (let n = 1; n <= 5; n++) expect((await attempt(n)).status).toBe(201);
       expect((await attempt(6)).status).toBe(429);
-      expect(await tx.select().from(user)).toHaveLength(5);
+      expect(added(await tx.select().from(user), before)).toHaveLength(5);
     });
   });
 });
