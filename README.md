@@ -14,26 +14,43 @@ packages/sim    pure simulation core
 packages/config shared tsconfig, ESLint and Prettier configs
 ```
 
-## Checks
+## Run it locally
 
-Requires Bun 1.4.5.
+You need [Bun](https://bun.com) 1.4.5 (the version pinned in `package.json`) and Docker with Compose and Buildx. Ports 3100, 4000, 5432 and 6379 must be free.
 
-```
-bun install --frozen-lockfile
-bun run check
-```
+1. Install dependencies:
 
-## Local services
+   ```
+   bun install --frozen-lockfile
+   ```
 
-Postgres with PostGIS and Redis run in Docker Compose, on the URLs in `.env.example`:
+2. Start Postgres (with PostGIS) and Redis in Docker Compose, and wait until both are healthy:
 
-```
-docker compose up -d --wait
-```
+   ```
+   docker compose up -d --wait
+   ```
 
-`bun run check` needs them running: the database tests in packages/db run against the Compose Postgres. Each test runs in a transaction that is rolled back.
+3. Apply the database migrations:
 
-Apply migrations with `bun run db:migrate`. After changing `packages/db/src/schema.ts`, generate a migration with `bun run db:generate`.
+   ```
+   bun run db:migrate
+   ```
+
+4. Start the API, the worker and the web app together:
+
+   ```
+   bun run dev
+   ```
+
+Then open:
+
+- http://localhost:3100/status: API, Postgres, Redis, the queue ping and the realtime heartbeat, all green when the stack is healthy
+- http://localhost:3100/map: the map of Leeds
+- http://localhost:4000/docs: the API reference, from the OpenAPI spec at http://localhost:4000/openapi.json
+
+No `.env` file is needed. The dev, test and migrate scripts read the safe local defaults in `.env.example`, which match the Compose services. The web app proxies `/api/*` to the API at `API_ORIGIN` (default http://localhost:4000), fixed when it is built.
+
+Stop the dev servers with Ctrl+C and the services with `docker compose down`. `docker compose down -v` also deletes the database volume.
 
 ## Whole stack in Docker
 
@@ -43,6 +60,19 @@ Each app has a Dockerfile (linux/amd64, on Bun). The `app` Compose profile build
 docker compose --profile app up -d --wait --build
 ```
 
-The web app is on http://localhost:3100 and the API docs on http://localhost:4000/docs. `docker compose --profile app down` stops everything.
+The same URLs work: the web app on http://localhost:3100 and the API docs on http://localhost:4000/docs. `docker compose --profile app down` stops everything.
 
-Full run instructions come with roadmap item 0.14.
+## Checks
+
+```
+docker compose up -d --wait
+bun run check
+```
+
+`bun run check` runs format, lint, typecheck, test and build in that order. The tests need the Compose services running: the database tests in packages/db run against the Compose Postgres, each in a transaction that is rolled back, and the queue and realtime tests use the Compose Redis. `bun run format` fixes formatting.
+
+After changing `packages/db/src/schema.ts`, generate a migration with `bun run db:generate`.
+
+## Next.js on Bun
+
+Bun is the runtime everywhere, including Next.js in production, which Next.js does not officially support. [docs/decisions/next-on-bun.md](docs/decisions/next-on-bun.md) records what was tested, how to tell whether Bun is the cause when something breaks, and how to switch an app to Node if it has to.
