@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { loadRoutes } from "@relay/sim/routes";
 import { asc, count, eq } from "drizzle-orm";
-import type { Database } from "../client.ts";
+import { createDb, type Database } from "../client.ts";
+import { env } from "../env.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
 import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
 import { TRACKING_TOKEN_PATTERN } from "../schema/jobs.ts";
@@ -67,27 +68,35 @@ async function contentOf(db: Database, orgId: OrgId) {
 describe("seedOrg", () => {
   test("writes the whole plan, 90 days and today, past every database check", async () => {
     const full = planSeed({ today: TODAY, routes });
-    await withRollback(async (tx) => {
-      const { orgId, userId } = await createOrg(tx, { name: "Northline" });
-      const counts = await seedOrg(tx, orgId, full, userId);
-      expect(counts.jobs).toBe(full.jobs.length);
-      expect(counts.shifts).toBe(full.shifts.length);
-      const [jobs] = await tx.select({ n: count() }).from(job).where(inOrg(job.orgId, orgId));
-      const [events] = await tx
-        .select({ n: count() })
-        .from(jobEvent)
-        .where(inOrg(jobEvent.orgId, orgId));
-      expect(jobs?.n).toBe(full.jobs.length);
-      expect(events?.n).toBe(counts.events);
-      const dispatcherEvents = await tx
-        .select({ user: jobEvent.actorUserId })
-        .from(jobEvent)
-        .where(inOrg(jobEvent.orgId, orgId, eq(jobEvent.actor, "dispatcher")));
-      expect(dispatcherEvents.every((row) => row.user === userId)).toBe(true);
-    });
-    // The whole 91 days in one transaction: about 7 s locally, over 30 s on a
-    // GitHub runner.
-  }, 120_000);
+    // Postgres keeps each foreign key check's plan per connection. The shared
+    // test pool made those plans while the tables held a row or two, so they
+    // scan whole tables, and on an empty database (as in CI) the full plan's
+    // checks then take minutes. A connection of its own plans them against
+    // the rows this write puts in, as db:seed's fresh process does.
+    const own = createDb(env.DATABASE_URL);
+    try {
+      await withRollback(async (tx) => {
+        const { orgId, userId } = await createOrg(tx, { name: "Northline" });
+        const counts = await seedOrg(tx, orgId, full, userId);
+        expect(counts.jobs).toBe(full.jobs.length);
+        expect(counts.shifts).toBe(full.shifts.length);
+        const [jobs] = await tx.select({ n: count() }).from(job).where(inOrg(job.orgId, orgId));
+        const [events] = await tx
+          .select({ n: count() })
+          .from(jobEvent)
+          .where(inOrg(jobEvent.orgId, orgId));
+        expect(jobs?.n).toBe(full.jobs.length);
+        expect(events?.n).toBe(counts.events);
+        const dispatcherEvents = await tx
+          .select({ user: jobEvent.actorUserId })
+          .from(jobEvent)
+          .where(inOrg(jobEvent.orgId, orgId, eq(jobEvent.actor, "dispatcher")));
+        expect(dispatcherEvents.every((row) => row.user === userId)).toBe(true);
+      }, own.db);
+    } finally {
+      await own.close();
+    }
+  }, 30_000);
 
   test("reseeding replaces the data with the same content and new tracking tokens", async () => {
     await withRollback(async (tx) => {
