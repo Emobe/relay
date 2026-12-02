@@ -4,7 +4,7 @@ import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { signedOut, WEB_ORIGIN } from "./testing.ts";
+import { signedInAdmin, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
@@ -19,7 +19,8 @@ function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
     checks,
     pings,
     realtime,
-    accounts: signedOut,
+    // An admin, so the admin-only ping routes reach their handlers.
+    accounts: signedInAdmin,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
   });
@@ -141,8 +142,24 @@ describe("OpenAPI", () => {
       in: "cookie",
       name: "relay.session_token",
     });
-    for (const path of ["/me", "/events", "/members", "/members/{id}"]) {
+    for (const path of ["/me", "/events", "/members", "/members/{id}", "/ping/{id}"]) {
       expect(doc.paths[path]?.["get"]?.security).toEqual([{ session: [] }]);
+    }
+    expect(doc.paths["/ping"]?.["post"]?.security).toEqual([{ session: [] }]);
+  });
+
+  test("the admin-only ping routes document 401 and 403", async () => {
+    const { body } = await get("/openapi.json");
+    const doc = body as {
+      paths: Record<string, Record<string, { responses: Record<string, unknown> }>>;
+    };
+    for (const [path, method] of [
+      ["/ping", "post"],
+      ["/ping/{id}", "get"],
+    ] as const) {
+      const responses = Object.keys(doc.paths[path]?.[method]?.responses ?? {});
+      expect(responses).toContain("401");
+      expect(responses).toContain("403");
     }
   });
 

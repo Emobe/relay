@@ -67,6 +67,10 @@ export const unauthenticated = json(
   status("Unauthenticated", "unauthenticated"),
   "No valid session",
 );
+export const forbiddenRole = json(
+  status("ForbiddenRole", "forbidden_role"),
+  "Signed in, but the user's role may not do this",
+);
 const NotFound = status("NotFound", "not_found");
 export const notFound = (description: string) => json(NotFound, description);
 const signedIn = (description: string) => ({

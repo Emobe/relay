@@ -23,3 +23,14 @@ export const principal: Principal = {
 };
 
 export const signedIn: Accounts = { ...signedOut, current: () => Promise.resolve(principal) };
+
+export const adminPrincipal: Principal = {
+  ...principal,
+  role: "admin",
+  user: { name: "Test Admin", email: "admin@example.test" },
+};
+
+export const signedInAdmin: Accounts = {
+  ...signedOut,
+  current: () => Promise.resolve(adminPrincipal),
+};
