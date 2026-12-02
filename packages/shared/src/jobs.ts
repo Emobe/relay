@@ -31,6 +31,19 @@ export const JOB_ACTIONS = [
 ] as const;
 export type JobActionType = (typeof JOB_ACTIONS)[number];
 
+// A job's history: its creation, then each action taken on it.
+export const JOB_EVENT_TYPES = ["create", ...JOB_ACTIONS] as const;
+export type JobEventType = (typeof JOB_EVENT_TYPES)[number];
+
+// The two services (PRODUCT.md). Same-day has a 2 hour window. Standard has an
+// AM or PM window, half a shift: longer than Same-day and at most 6 hours.
+// Windows are not tied to clock hours, because the demo runs whenever someone
+// visits, day or night.
+export const JOB_SERVICES = ["standard", "same_day"] as const;
+export type JobService = (typeof JOB_SERVICES)[number];
+export const SAME_DAY_WINDOW_MINUTES = 120;
+export const STANDARD_WINDOW_MAX_MINUTES = 360;
+
 // Only a failure carries data: the reason it failed.
 export type JobAction =
   { type: Exclude<JobActionType, "fail"> } | { type: "fail"; reason: FailureReason };
