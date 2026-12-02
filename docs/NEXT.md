@@ -1,15 +1,15 @@
 # Next
 
 State: ready
-Item: 1.4 Org-scoped data access helper and the tenant isolation test pattern every later endpoint copies.
+Item: 1.6 Invitations: admin invites a dispatcher, email to a local mail catcher in Compose, accept flow.
 Branch: none
 Stacking: off
 
 ## Where to resume
 
-1. 1.1, 1.2 and 1.3 are done. 1.3 (web sign-up, sign-in, signed-in layout, sign-out) was approved on branch step/1.3-auth-pages; the owner commits and merges it. Cut 1.4 from master after that merge.
-2. 1.4 is tenancy, built per ADR 0003 Option S1: org-scoped data access in packages/db takes `orgId` as a required argument and adds it to every query; route handlers never read an org id from the request; a record in another org is not found, so the route answers 404. RLS stays as 10.7 (deferred).
-3. Already in place: `requireSession` in apps/api/src/auth/session.ts sets `principal` (`userId`, `orgId`, `role`, user and organisation names) on the request context. `packages/db/src/members.ts` reads memberships. No business tables exist yet; the domain tables come in 2.2, so 1.4 needs one small, real org-scoped record and endpoint to prove the helper and the isolation test (ROADMAP rule 7), with integration tests against the Compose Postgres.
-4. Every org-scoped endpoint from here on copies the tenant isolation test: a user in org B gets a 404 for org A's record (invariant 2). Responses never carry org_id (invariant 8).
-5. 1.5 (role checks) follows; it also makes `/ping` admin-only. 1.6 (Invitations) still needs its own ADR first: a local mail catcher in Compose and an SMTP client are not covered by ADR 0001 or 0003.
+1. 1.1 to 1.5 are done and merged to master (1.4 as PR #11, 1.5 as PR #12).
+2. 1.6 needs its own ADR before any code: run /adr 1.6. A local mail catcher in Compose and a way to send SMTP from the API are not covered by ADR 0001 or 0003, and the ADR must also say how invitations work on the free hosted demo, which has no mail service (invariant 1).
+3. Already in place for it: Better Auth's organization plugin with `invitation` table, `sendInvitationEmail` hook and roles `admin` and `dispatcher` (apps/api/src/auth/auth.ts); `requireRole("admin")` in apps/api/src/auth/roles.ts for the invite routes, so dispatchers can't manage members (PRODUCT.md); `requireSession` and the org-scoped `@relay/db/members` reads.
+4. Invitation endpoints are org-scoped: each one copies the tenant isolation test from apps/api/src/tenancy-testing.ts (invariant 2), and responses carry no org id, user id or invitation token beyond what the accept link needs (invariant 8).
+5. `setTestRole` in `@relay/db/testing` makes a dispatcher out of a real sign-up in tests until invitations can.
 6. Optional, carried over: add a README line under Checks saying CI runs the Gate and the image builds on every PR.
