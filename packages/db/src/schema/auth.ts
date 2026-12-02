@@ -1,15 +1,7 @@
 import { MEMBER_ROLE } from "@relay/shared/auth";
 import { sql } from "drizzle-orm";
-import {
-  type AnyPgColumn,
-  boolean,
-  check,
-  index,
-  pgTable,
-  text,
-  timestamp,
-  uuid,
-} from "drizzle-orm/pg-core";
+import { type AnyPgColumn, boolean, check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import { at, createdAt, id, updatedAt } from "./columns.ts";
 
 // Better Auth's tables (ADR 0003), drafted with `bunx auth@1.7.29 generate` and
 // edited: timestamps with time zone, one organisation per user, the active
@@ -19,21 +11,6 @@ import {
 
 // Better Auth requires a role on every membership. It only ever holds MEMBER_ROLE.
 const roleCheck = (role: AnyPgColumn) => sql`${role} = ${sql.raw(`'${MEMBER_ROLE}'`)}`;
-
-const id = () =>
-  uuid("id")
-    .default(sql`pg_catalog.gen_random_uuid()`)
-    .primaryKey();
-
-const at = (name: string) => timestamp(name, { withTimezone: true });
-
-const createdAt = () => at("created_at").defaultNow().notNull();
-
-const updatedAt = () =>
-  at("updated_at")
-    .defaultNow()
-    .$onUpdate(() => new Date())
-    .notNull();
 
 export const user = pgTable("user", {
   id: id(),
