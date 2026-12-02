@@ -1,5 +1,5 @@
-import { sql } from "drizzle-orm";
-import { customType, timestamp, uuid } from "drizzle-orm/pg-core";
+import { type SQL, sql } from "drizzle-orm";
+import { type AnyPgColumn, customType, timestamp, uuid } from "drizzle-orm/pg-core";
 
 // Column helpers shared by the schema files. Not re-exported from index.ts:
 // they are not tables.
@@ -18,6 +18,16 @@ export const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date())
     .notNull();
+
+// A check that column holds one of values. The values are the code's own
+// constants, never input, and are inlined because a check cannot take
+// parameters.
+export function oneOf(column: AnyPgColumn, values: readonly string[]): SQL {
+  if (values.length === 0 || !values.every((value) => /^[a-z_]+$/.test(value))) {
+    throw new RangeError("oneOf takes lower_snake_case constants");
+  }
+  return sql`${column} in (${sql.raw(values.map((value) => `'${value}'`).join(", "))})`;
+}
 
 // Longitude then latitude, in degrees (WGS 84), the order GeoJSON uses.
 export type LngLat = [lng: number, lat: number];

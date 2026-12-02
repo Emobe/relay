@@ -1,15 +1,10 @@
 import { sql } from "drizzle-orm";
 import { check, date, foreignKey, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
-import { organization } from "./auth.ts";
 import { at, createdAt, id, point } from "./columns.ts";
+import { orgId } from "./org-id.ts";
 
 // The courier's fleet: its depot, drivers, vans and their shifts. Every row
 // carries org_id (invariant 2). Drivers are simulated records, not users.
-
-const orgId = () =>
-  uuid("org_id")
-    .notNull()
-    .references(() => organization.id, { onDelete: "cascade" });
 
 // One depot per organisation: PRODUCT.md rules out multiple depots.
 export const depot = pgTable("depot", {
@@ -76,6 +71,9 @@ export const shift = pgTable(
     }),
     unique("shift_driver_id_day_unique").on(table.driverId, table.day),
     unique("shift_vehicle_id_day_unique").on(table.vehicleId, table.day),
+    // What a job assigned to a driver references: that driver's shift on the
+    // job's day, in the same organisation.
+    unique("shift_org_id_driver_id_day_unique").on(table.orgId, table.driverId, table.day),
     index("shift_org_id_day_idx").on(table.orgId, table.day),
     check("shift_ends_after_start_check", sql`${table.endsAt} > ${table.startsAt}`),
     check(

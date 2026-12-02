@@ -1,76 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import { eq, sql } from "drizzle-orm";
-import type { Database } from "./client.ts";
-import { inOrg, type OrgId } from "./org-scope.ts";
+import { inOrg } from "./org-scope.ts";
 import { depot, driver, organization, shift, vehicle } from "./schema/index.ts";
-import type { LngLat } from "./schema/columns.ts";
-import { createTestOrg, withRollback } from "./testing/index.ts";
+import {
+  addDepot,
+  addDriver,
+  addVehicle,
+  constraintOf,
+  createTestOrg,
+  DAY,
+  refusal,
+  shiftValues,
+  STATION,
+  withRollback,
+} from "./testing/index.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait).
-
-// Leeds railway station.
-const STATION: LngLat = [-1.5475, 53.7952];
-
-// A shift on 2 December 2026 (GMT, so Leeds time equals UTC).
-const DAY = "2026-12-02";
-const STARTS_AT = new Date("2026-12-02T07:00:00Z");
-const ENDS_AT = new Date("2026-12-02T17:00:00Z");
-
-// The error a statement fails with, or undefined when it succeeds. A savepoint
-// keeps the test's transaction usable after a refused statement.
-async function refusal(db: Database, fn: (tx: Database) => Promise<unknown>): Promise<unknown> {
-  return db
-    .transaction(async (tx) => {
-      await fn(tx);
-    })
-    .then(
-      () => undefined,
-      (error: unknown) => error,
-    );
-}
-
-// The Postgres constraint a refusal names. Drizzle wraps the driver's error.
-function constraintOf(error: unknown): string | undefined {
-  const cause = error instanceof Error ? error.cause : undefined;
-  if (typeof cause === "object" && cause !== null && "constraint_name" in cause) {
-    return String(cause.constraint_name);
-  }
-  return undefined;
-}
-
-async function addDepot(db: Database, orgId: OrgId, location: LngLat = STATION) {
-  const [row] = await db
-    .insert(depot)
-    .values({
-      orgId,
-      name: "Depot",
-      address: "1 Test Street, Leeds",
-      postcode: "LS1 1AA",
-      location,
-    })
-    .returning();
-  if (row === undefined) throw new Error("depot not created");
-  return row;
-}
-
-async function addDriver(db: Database, orgId: OrgId, name = "Test Driver") {
-  const [row] = await db.insert(driver).values({ orgId, name }).returning({ id: driver.id });
-  if (row === undefined) throw new Error("driver not created");
-  return row.id;
-}
-
-async function addVehicle(db: Database, orgId: OrgId, registration = "TE57 VAN") {
-  const [row] = await db
-    .insert(vehicle)
-    .values({ orgId, registration })
-    .returning({ id: vehicle.id });
-  if (row === undefined) throw new Error("vehicle not created");
-  return row.id;
-}
-
-function shiftValues(orgId: OrgId, driverId: string, vehicleId: string) {
-  return { orgId, driverId, vehicleId, day: DAY, startsAt: STARTS_AT, endsAt: ENDS_AT };
-}
 
 describe("depot", () => {
   test("stores its location as a point in SRID 4326 and reads it back as [lng, lat]", async () => {

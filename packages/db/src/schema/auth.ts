@@ -1,6 +1,15 @@
 import { MEMBER_ROLE } from "@relay/shared/auth";
 import { sql } from "drizzle-orm";
-import { type AnyPgColumn, boolean, check, index, pgTable, text, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  boolean,
+  check,
+  index,
+  pgTable,
+  text,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { at, createdAt, id, updatedAt } from "./columns.ts";
 
 // Better Auth's tables (ADR 0003), drafted with `bunx auth@1.7.29 generate` and
@@ -103,6 +112,9 @@ export const member = pgTable(
   },
   (table) => [
     index("member_org_id_idx").on(table.organizationId),
+    // What a job event's dispatcher references, so the actor is a member of
+    // the event's own organisation.
+    unique("member_org_id_user_id_unique").on(table.organizationId, table.userId),
     check("member_role_check", roleCheck(table.role)),
   ],
 );

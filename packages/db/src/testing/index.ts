@@ -56,3 +56,6 @@ export async function addTestMember(db: Database, orgId: OrgId, name: string): P
   if (row === undefined) throw new Error("member not created");
   return row.id;
 }
+
+export * from "./errors.ts";
+export * from "./fleet.ts";
