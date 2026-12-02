@@ -36,7 +36,13 @@ You need [Bun](https://bun.com) 1.4.5 (the version pinned in `package.json`) and
    bun run db:migrate
    ```
 
-4. Start the API, the worker and the web app together:
+4. Seed the demo organisation, Northline Couriers: its depot, 12 drivers and vans, about 250 jobs for today and 90 days of history. Running it again replaces the data with the same content.
+
+   ```
+   bun run db:seed
+   ```
+
+5. Start the API, the worker and the web app together:
 
    ```
    bun run dev
@@ -48,7 +54,7 @@ Then open:
 - http://localhost:3100/map: the map of Leeds
 - http://localhost:4000/docs: the API reference, from the OpenAPI spec at http://localhost:4000/openapi.json
 
-No `.env` file is needed. The dev, test and migrate scripts read the safe local defaults in `.env.example`, which match the Compose services. The web app proxies `/api/*` to the API at `API_ORIGIN` (default http://localhost:4000), fixed when it is built.
+No `.env` file is needed. The dev, test, migrate and seed scripts read the safe local defaults in `.env.example`, which match the Compose services. The web app proxies `/api/*` to the API at `API_ORIGIN` (default http://localhost:4000), fixed when it is built.
 
 Stop the dev servers with Ctrl+C and the services with `docker compose down`. `docker compose down -v` also deletes the database volume.
 

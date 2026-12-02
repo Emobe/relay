@@ -7,13 +7,15 @@
     "start": "bun src/index.ts",
     "lint": "bun --bun eslint .",
     "typecheck": "bun --bun tsc --noEmit",
-    "test": "bun --env-file=../../.env.example test --preload @relay/db/testing/setup"
+    "test": "bun --env-file=../../.env.example test --preload @relay/db/testing/setup",
+    "seed": "bun --env-file=../../.env.example src/seed-cli.ts"
   },
   "dependencies": {
     "@better-auth/drizzle-adapter": "1.7.29",
     "@hono/zod-openapi": "1.6.3",
     "@relay/db": "workspace:*",
     "@relay/shared": "workspace:*",
+    "@relay/sim": "workspace:*",
     "@scalar/hono-api-reference": "0.12.27",
     "better-auth": "1.7.29",
     "bullmq": "6.7.10",
