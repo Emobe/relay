@@ -37,7 +37,6 @@
     "apps/web": {
       "name": "@relay/web",
       "dependencies": {
-        "@relay/shared": "workspace:*",
         "@tanstack/react-query": "5.108.4",
         "class-variance-authority": "0.7.1",
         "cn": "0.5.2",

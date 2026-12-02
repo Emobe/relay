@@ -5,7 +5,6 @@ import { member, organization, user } from "./schema/index.ts";
 
 export interface Membership {
   orgId: OrgId;
-  role: string;
   organisationName: string;
 }
 
@@ -14,7 +13,6 @@ export interface Member {
   id: string;
   name: string;
   email: string;
-  role: string;
   joinedAt: Date;
 }
 
@@ -27,7 +25,6 @@ export async function findMembership(
   const rows = await db
     .select({
       orgId: member.organizationId,
-      role: member.role,
       organisationName: organization.name,
     })
     .from(member)
@@ -41,7 +38,6 @@ const memberFields = {
   id: member.id,
   name: user.name,
   email: user.email,
-  role: member.role,
   joinedAt: member.createdAt,
 };
 

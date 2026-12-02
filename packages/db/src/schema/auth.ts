@@ -1,3 +1,4 @@
+import { MEMBER_ROLE } from "@relay/shared/auth";
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
@@ -12,9 +13,12 @@ import {
 
 // Better Auth's tables (ADR 0003), drafted with `bunx auth@1.7.29 generate` and
 // edited: timestamps with time zone, one organisation per user, the active
-// organisation as a real foreign key, org_id as the column name, and roles
-// limited to the two the product has. The property names must stay as Better
-// Auth expects them; only the column names are ours.
+// organisation as a real foreign key, org_id as the column name, and the one
+// role the product has. The property names must stay as Better Auth expects
+// them; only the column names are ours.
+
+// Better Auth requires a role on every membership. It only ever holds MEMBER_ROLE.
+const roleCheck = (role: AnyPgColumn) => sql`${role} = ${sql.raw(`'${MEMBER_ROLE}'`)}`;
 
 const id = () =>
   uuid("id")
@@ -30,8 +34,6 @@ const updatedAt = () =>
     .defaultNow()
     .$onUpdate(() => new Date())
     .notNull();
-
-const roleCheck = (role: AnyPgColumn) => sql`${role} in ('admin', 'dispatcher')`;
 
 export const user = pgTable("user", {
   id: id(),
@@ -119,7 +121,7 @@ export const member = pgTable(
       .notNull()
       .unique()
       .references(() => user.id, { onDelete: "cascade" }),
-    role: text("role").notNull(),
+    role: text("role").default(MEMBER_ROLE).notNull(),
     createdAt: createdAt(),
   },
   (table) => [
@@ -128,6 +130,9 @@ export const member = pgTable(
   ],
 );
 
+// Nobody is invited (PRODUCT.md), so this stays empty and nothing reads it.
+// It exists only because Better Auth's schema check fails at startup without
+// it, and that check is worth keeping for the tables we do use.
 export const invitation = pgTable(
   "invitation",
   {

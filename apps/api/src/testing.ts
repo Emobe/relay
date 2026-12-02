@@ -17,20 +17,8 @@ export const signedOut: Accounts = {
 export const principal: Principal = {
   userId: "00000000-0000-4000-8000-000000000001",
   orgId: fakeOrgId("00000000-0000-4000-8000-000000000002"),
-  role: "dispatcher",
   user: { name: "Test Dispatcher", email: "dispatcher@example.test" },
   organisation: { name: "Test Couriers" },
 };
 
 export const signedIn: Accounts = { ...signedOut, current: () => Promise.resolve(principal) };
-
-export const adminPrincipal: Principal = {
-  ...principal,
-  role: "admin",
-  user: { name: "Test Admin", email: "admin@example.test" },
-};
-
-export const signedInAdmin: Accounts = {
-  ...signedOut,
-  current: () => Promise.resolve(adminPrincipal),
-};

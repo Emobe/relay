@@ -2,11 +2,8 @@
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { LogOut } from "lucide-react";
-import type { Role } from "@relay/shared/auth";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { meQueryKey, signOut, useMe } from "@/lib/session";
-
-const roleLabels: Record<Role, string> = { admin: "Admin", dispatcher: "Dispatcher" };
 
 // The signed-in user's organisation, for the header.
 export function OrganisationName() {
@@ -30,13 +27,12 @@ export function UserMenu() {
   });
 
   if (!me.data) return null;
-  const { user, role } = me.data;
+  const { user } = me.data;
   return (
     <SidebarMenu>
       <SidebarMenuItem className="px-2 py-1 group-data-[collapsible=icon]:hidden">
         <p className="truncate text-sm font-medium">{user.name}</p>
         <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-        <p className="text-xs text-muted-foreground">{roleLabels[role]}</p>
       </SidebarMenuItem>
       <SidebarMenuItem>
         <SidebarMenuButton

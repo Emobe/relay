@@ -1,7 +1,6 @@
 import type { Database } from "@relay/db/client";
 import { findMembership, undoSignUp } from "@relay/db/members";
 import type { OrgId } from "@relay/db/org-scope";
-import { Role } from "@relay/shared/auth";
 import { isAPIError } from "better-auth/api";
 import type { Auth } from "./auth.ts";
 
@@ -10,7 +9,6 @@ import type { Auth } from "./auth.ts";
 export interface Principal {
   userId: string;
   orgId: OrgId;
-  role: Role;
   user: { name: string; email: string };
   organisation: { name: string };
 }
@@ -56,7 +54,6 @@ export function createAccounts(auth: Auth, db: Database): Accounts {
     const principal: Principal = {
       userId: user.id,
       orgId: membership.orgId,
-      role: Role.parse(membership.role),
       user: { name: user.name, email: user.email },
       organisation: { name: membership.organisationName },
     };
@@ -70,7 +67,7 @@ export function createAccounts(auth: Auth, db: Database): Accounts {
   }
 
   return {
-    // Creates the user, their organisation and their admin membership. Better
+    // Creates the user, their organisation and their membership. Better
     // Auth writes the user, the organisation and the membership in separate
     // transactions, so when the organisation or membership fails, what was
     // written is deleted again (ADR 0003).

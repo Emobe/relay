@@ -36,16 +36,15 @@ describe("isMe", () => {
   const me = {
     user: { name: "Priya Okafor", email: "priya@example.test" },
     organisation: { name: "Northline Couriers" },
-    role: "dispatcher",
   };
 
   test("accepts the API's Me body", () => {
     expect(isMe(me)).toBe(true);
   });
 
-  test("refuses an unknown role or a missing part", () => {
-    expect(isMe({ ...me, role: "driver" })).toBe(false);
-    expect(isMe({ user: me.user, role: me.role })).toBe(false);
+  test("refuses a missing or malformed part", () => {
+    expect(isMe({ user: me.user })).toBe(false);
+    expect(isMe({ ...me, organisation: { name: 7 } })).toBe(false);
     expect(isMe(null)).toBe(false);
   });
 });

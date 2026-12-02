@@ -10,10 +10,10 @@ It is a portfolio project. All data is fake and it doesn't need to be a real pro
 
 ## The fictional company
 
-- One depot in Leeds, 12 vans, 12 drivers, 3 dispatchers, 1 admin
+- One depot in Leeds, 12 vans, 12 drivers
 - About 250 deliveries a day across LS postcodes
 - Two services: Standard (AM or PM window) and Same-day (2 hour window)
-- Signed-in roles: admin and dispatcher. Drivers are simulated records, not users. Customers use the public tracking page.
+- Everyone who signs in is a dispatcher. There is one role: no admin, no member management. Drivers are simulated records, not users. Customers use the public tracking page.
 
 ## Fixed by the owner
 
@@ -48,9 +48,7 @@ Each is done when every point under it holds.
 
 1. Sign-in and organisation
    - Email and password sign-in, plus a "Try the demo as a dispatcher" button
-   - Sign-up creates an organisation and makes the user its admin
-   - Admin can invite a dispatcher
-   - Roles enforced on the server: dispatchers can't manage members
+   - Sign-up creates an organisation and signs the user in as its dispatcher
    - A user in org A gets a 404 for any record in org B
 2. Live map
    - Every van on shift at its current position, coloured by status (on time, at risk, stopped, at depot)
