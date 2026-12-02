@@ -8,6 +8,7 @@
     "./migrate": "./src/migrate.ts",
     "./org-scope": "./src/org-scope.ts",
     "./schema": "./src/schema/index.ts",
+    "./seed": "./src/seed/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/setup": "./src/testing/setup.ts"
   },
@@ -20,6 +21,7 @@
   },
   "dependencies": {
     "@relay/shared": "workspace:*",
+    "@relay/sim": "workspace:*",
     "drizzle-orm": "0.45.4",
     "postgres": "4.2.0",
     "zod": "4.6.7"
