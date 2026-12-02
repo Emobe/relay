@@ -85,7 +85,9 @@ describe("seedOrg", () => {
         .where(inOrg(jobEvent.orgId, orgId, eq(jobEvent.actor, "dispatcher")));
       expect(dispatcherEvents.every((row) => row.user === userId)).toBe(true);
     });
-  }, 30_000);
+    // The whole 91 days in one transaction: about 7 s locally, over 30 s on a
+    // GitHub runner.
+  }, 120_000);
 
   test("reseeding replaces the data with the same content and new tracking tokens", async () => {
     await withRollback(async (tx) => {
