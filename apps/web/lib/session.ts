@@ -67,6 +67,11 @@ export async function signIn(input: SignInInput): Promise<Me> {
   return readMe(await postJson("/auth/sign-in", input));
 }
 
+// The shared demo dispatcher. No body: the API holds the demo password.
+export async function signInDemo(): Promise<Me> {
+  return readMe(await apiFetch("/auth/demo", { method: "POST" }));
+}
+
 export async function signUp(input: SignUpInput): Promise<Me> {
   return readMe(await postJson("/auth/sign-up", input));
 }

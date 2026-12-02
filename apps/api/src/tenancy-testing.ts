@@ -3,6 +3,7 @@ import type { Database } from "@relay/db/client";
 import { createApp } from "./app.ts";
 import { type Accounts, createAccounts } from "./auth/accounts.ts";
 import { createAuth } from "./auth/auth.ts";
+import type { DemoAccount } from "./auth/demo.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
@@ -32,10 +33,19 @@ export function appFor(accounts: Accounts, db: Database) {
   });
 }
 
+// A demo account of the tests' own, so a demo account already in the local
+// database is never touched.
+export const testDemo: DemoAccount = {
+  name: "Demo Test",
+  email: "demo@example.test",
+  password: "demo test password",
+  organisationName: "Demo Test Couriers",
+};
+
 // The app with Better Auth and every route on db.
 export function appOn(db: Database) {
   const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret: TEST_SECRET });
-  return appFor(createAccounts(auth, db), db);
+  return appFor(createAccounts(auth, db, testDemo), db);
 }
 
 export type App = ReturnType<typeof appOn>;

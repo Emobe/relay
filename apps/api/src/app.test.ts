@@ -109,6 +109,7 @@ describe("OpenAPI", () => {
     const doc = body as { openapi: string; paths: Record<string, unknown> };
     expect(doc.openapi).toBe("3.1.0");
     expect(Object.keys(doc.paths).sort()).toEqual([
+      "/auth/demo",
       "/auth/sign-in",
       "/auth/sign-out",
       "/auth/sign-up",

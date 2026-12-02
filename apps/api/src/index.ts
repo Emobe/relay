@@ -5,6 +5,7 @@ import { RedisClient } from "bun";
 import { createApp } from "./app.ts";
 import { createAccounts } from "./auth/accounts.ts";
 import { createAuth } from "./auth/auth.ts";
+import { DEMO_DISPATCHER, demoPassword } from "./auth/demo.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
 import { env } from "./env.ts";
 import { createPings } from "./pings.ts";
@@ -26,7 +27,10 @@ const app = createApp({
   checks: { database: databaseCheck(db), redis: redisCheck(redis) },
   pings: queue.pings,
   realtime: events.realtime,
-  accounts: createAccounts(auth, db),
+  accounts: createAccounts(auth, db, {
+    ...DEMO_DISPATCHER,
+    password: demoPassword(env.BETTER_AUTH_SECRET),
+  }),
   db,
   webOrigin: env.WEB_ORIGIN,
 });
