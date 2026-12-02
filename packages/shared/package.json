@@ -5,6 +5,7 @@
   "exports": {
     "./auth": "./src/auth.ts",
     "./env": "./src/env.ts",
+    "./jobs": "./src/jobs.ts",
     "./queue": "./src/queue.ts",
     "./realtime": "./src/realtime.ts"
   },
