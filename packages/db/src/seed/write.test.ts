@@ -3,9 +3,9 @@ import { loadRoutes } from "@relay/sim/routes";
 import { asc, count, eq } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
-import { depot, driver, job, jobEvent, member, shift, vehicle } from "../schema/index.ts";
+import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
 import { TRACKING_TOKEN_PATTERN } from "../schema/jobs.ts";
-import { createTestOrg, refusal, withRollback } from "../testing/index.ts";
+import { createOrg, refusal, withRollback } from "../testing/index.ts";
 import { planSeed } from "./plan.ts";
 import { seedOrg } from "./write.ts";
 
@@ -14,21 +14,6 @@ import { seedOrg } from "./write.ts";
 const TODAY = "2026-12-02";
 const routes = await loadRoutes();
 const small = planSeed({ today: TODAY, routes, historyDays: 2 });
-
-async function dispatcherOf(db: Database, orgId: OrgId): Promise<string> {
-  const [row] = await db
-    .select({ userId: member.userId })
-    .from(member)
-    .where(inOrg(member.organizationId, orgId));
-  if (row === undefined) throw new Error("org without a member");
-  return row.userId;
-}
-
-async function seededOrg(db: Database, name: string) {
-  const { orgId } = await createTestOrg(db, name);
-  const userId = await dispatcherOf(db, orgId);
-  return { orgId, userId };
-}
 
 // What the org holds, without ids, tokens or write times: what a reseed must
 // give back unchanged.
@@ -83,7 +68,7 @@ describe("seedOrg", () => {
   test("writes the whole plan, 90 days and today, past every database check", async () => {
     const full = planSeed({ today: TODAY, routes });
     await withRollback(async (tx) => {
-      const { orgId, userId } = await seededOrg(tx, "Northline");
+      const { orgId, userId } = await createOrg(tx, { name: "Northline" });
       const counts = await seedOrg(tx, orgId, full, userId);
       expect(counts.jobs).toBe(full.jobs.length);
       expect(counts.shifts).toBe(full.shifts.length);
@@ -104,7 +89,7 @@ describe("seedOrg", () => {
 
   test("reseeding replaces the data with the same content and new tracking tokens", async () => {
     await withRollback(async (tx) => {
-      const { orgId, userId } = await seededOrg(tx, "Northline");
+      const { orgId, userId } = await createOrg(tx, { name: "Northline" });
       await seedOrg(tx, orgId, small, userId);
       const first = await contentOf(tx, orgId);
       const tokens = await tx
@@ -133,8 +118,8 @@ describe("seedOrg", () => {
 
   test("seeding one organisation leaves another as it was", async () => {
     await withRollback(async (tx) => {
-      const alpha = await seededOrg(tx, "Alpha");
-      const beta = await seededOrg(tx, "Beta");
+      const alpha = await createOrg(tx, { name: "Alpha" });
+      const beta = await createOrg(tx, { name: "Beta" });
       await seedOrg(tx, beta.orgId, small, beta.userId);
       const betaJobs = await tx
         .select({ id: job.id, token: job.trackingToken })
@@ -169,8 +154,8 @@ describe("seedOrg", () => {
 
   test("a refused write leaves the organisation as it was", async () => {
     await withRollback(async (tx) => {
-      const alpha = await seededOrg(tx, "Alpha");
-      const beta = await seededOrg(tx, "Beta");
+      const alpha = await createOrg(tx, { name: "Alpha" });
+      const beta = await createOrg(tx, { name: "Beta" });
       await seedOrg(tx, alpha.orgId, small, alpha.userId);
       const before = await contentOf(tx, alpha.orgId);
       // Beta's dispatcher is not a member of Alpha, so the first assign event

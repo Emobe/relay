@@ -1,8 +1,7 @@
 import { TransactionRollbackError } from "drizzle-orm";
-import { createDb, type Database, type Db, type Tx } from "../client.ts";
+import { createDb, type Db, type Tx } from "../client.ts";
 import { env } from "../env.ts";
 import type { OrgId } from "../org-scope.ts";
-import { member, organization, user } from "../schema/index.ts";
 
 export type { Tx };
 
@@ -25,37 +24,7 @@ export async function withRollback(fn: (tx: Tx) => Promise<void>, db: Db = testD
 // A made-up org id for tests that never touch the database.
 export const fakeOrgId = (id: string) => id as OrgId;
 
-export interface TestOrg {
-  orgId: OrgId;
-  memberId: string;
-}
-
-// An organisation with one member, written straight to the tables, for data
-// access tests. API tests sign up through the real routes instead.
-export async function createTestOrg(db: Database, name: string): Promise<TestOrg> {
-  const [org] = await db
-    .insert(organization)
-    .values({ name, slug: crypto.randomUUID() })
-    .returning({ id: organization.id });
-  if (org === undefined) throw new Error("organisation not created");
-  const memberId = await addTestMember(db, org.id as OrgId, `${name} Dispatcher`);
-  return { orgId: org.id as OrgId, memberId };
-}
-
-// A user and their membership in orgId. Returns the member id.
-export async function addTestMember(db: Database, orgId: OrgId, name: string): Promise<string> {
-  const [created] = await db
-    .insert(user)
-    .values({ name, email: `${crypto.randomUUID()}@example.test` })
-    .returning({ id: user.id });
-  if (created === undefined) throw new Error("user not created");
-  const [row] = await db
-    .insert(member)
-    .values({ organizationId: orgId, userId: created.id })
-    .returning({ id: member.id });
-  if (row === undefined) throw new Error("member not created");
-  return row.id;
-}
-
 export * from "./errors.ts";
 export * from "./fleet.ts";
+export * from "./jobs.ts";
+export * from "./orgs.ts";
