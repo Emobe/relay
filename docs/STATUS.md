@@ -25,6 +25,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 1.6 One role: everyone who signs in is a dispatcher.
 - 1.7 "Try the demo as a dispatcher" button signing into a seeded demo account.
 - 2.1 Job state machine in the shared package.
+- 2.2 Schema: depots (PostGIS point), drivers, vehicles, shifts.
 
 ## Works
 
@@ -49,6 +50,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - One role (`packages/shared/src/auth.ts`, `packages/db/drizzle/0002_one_role.sql`, `apps/api/src/auth/auth.ts`), per PRODUCT.md: everyone who signs in is a dispatcher. Migration `0002_one_role` sets every member to `dispatcher` and the checks on `member.role` and `invitation.role` allow only `MEMBER_ROLE` (`dispatcher`); Better Auth's organization plugin has that one role and `creatorRole: MEMBER_ROLE`. Nothing reads the role: 1.5's `requireRole`, `forbidden_role`, `setTestRole` and the role tests are gone, and `/me` and the member responses carry no role. `POST /ping` and `GET /ping/{id}` need only a session (401 in the OpenAPI spec, no 403). The status page always shows Send ping, the user menu shows name and email only, and sign-up no longer mentions admin. apps/web no longer depends on `@relay/shared`, and its Dockerfile no longer copies it. Tests: any signed-in user reaches the ping handlers, signed out gets 401, and the database refuses a role other than dispatcher. Owner checked.
 - Demo sign-in (`apps/api/src/auth/demo.ts`, `POST /auth/demo`, `apps/web/app/sign-in/sign-in-form.tsx`), per ADR 0003's Demo section: the sign-in page has a "Try the demo as a dispatcher" button under the form that signs in as the shared demo dispatcher, Demo Dispatcher (`demo@northline.example`) of Northline Couriers, and goes on to next. The route takes no body; the API creates the account through the normal sign-up on first use, and two first presses in one process share one sign-up. The password is an HMAC-SHA256 of `BETTER_AUTH_SECRET` (Bun's CryptoHasher), so it is in no file, variable or bundle. 200 `Me` with the session cookie, 403 `forbidden_origin`, 429 past 10 presses a minute per IP (no per-email limit, so nobody can lock the shared account), 503 `demo_unavailable` when the demo email has another password, shown on the page under the button. Tests against the Compose Postgres use a test-only demo email. Owner checked.
 - Job state machine (`packages/shared/src/jobs.ts`, export `@relay/shared/jobs`), per PRODUCT.md's Domain rules: statuses created, assigned, picked_up, in_transit, delivered, failed, cancelled; actors dispatcher and system; failure reasons no_one_home, access_problem, refused. Dispatchers assign (created to assigned), unassign (assigned to created) and cancel (created or assigned to cancelled); the system picks up (assigned), starts delivery (picked_up), delivers and fails (in_transit, fail needs a listed reason). Each action belongs to one actor, so the system can never assign. Delivered, failed and cancelled are terminal, and a reassign is an unassign then an assign. `transition(status, action, actor)` returns the next status or a refusal code (`wrong_actor`, `invalid_from_status`, `reason_required`); `allowedActions(status, actor)` lists the moves open to an actor. Pure, no database. Tests cover every status, action and actor (98) against a hand-written table. Nothing imports it yet. Owner checked.
+- Fleet schema (`packages/db/src/schema/fleet.ts`, migration `0003_fleet`): `depot` (name, address, postcode, location as `geometry(Point,4326)`), `driver` (name), `vehicle` (registration) and `shift` (driver, vehicle, day, starts_at, ends_at). Every table has a uuid id, `org_id` cascading from `organization` and `created_at`. One depot per org; registrations are unique per org. Shifts reference drivers and vans through composite `(org_id, id)` foreign keys, so the database refuses another org's; a shift ends after it starts, `day` is its start date in Europe/London, and a driver and a van each have at most one shift a day. The `point` column type (`schema/columns.ts`, with the shared id and timestamp helpers) reads and writes `[lng, lat]` in SRID 4326, because Drizzle 0.45.4's `geometry()` drops the SRID. Tests against the Compose Postgres cover every constraint, `inOrg` scoping and the org delete removing the fleet. No data access functions or endpoints use it yet. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -61,7 +63,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 2.2 on.
+Everything in docs/ROADMAP.md from 2.3 on.
 
 ## Findings
 
@@ -73,7 +75,7 @@ Everything in docs/ROADMAP.md from 2.2 on.
 - PostGIS is pinned to 3.6 on PG 18 to match Neon, although 18-3.7 exists. The postgis/postgis image is amd64 only. From PG 18 its volume mounts at /var/lib/postgresql.
 - postgres.js 4.x was released after drizzle-orm 0.45.4. A probe and the 0.6 tests show they work together (types, migrations, timestamptz, savepoints, rollback). postgres 3.4.10 is the fallback if v4 breaks something.
 - `bun run test` needs the Compose stack running, and Turborepo never caches it, because the db tests depend on database state.
-- The Drizzle schema is `packages/db/src/schema/index.ts`, which re-exports one file per area. Since 1.2 it holds the auth tables; the domain tables come in 2.2.
+- The Drizzle schema is `packages/db/src/schema/index.ts`, which re-exports one file per area. It holds the auth tables (since 1.2) and the fleet tables (since 2.2); jobs and job events come in 2.3. Column helpers live in `schema/columns.ts`, which index.ts does not re-export.
 - `bun run build` builds the web app with standalone output and copies `.next/static` into `.next/standalone/apps/web/.next/`.
 - The web app uses port 3100, not 3000, because port 3000 is taken on the owner's machine.
 - `next build` needs `@types/node` to resolve from apps/web. Under Bun's isolated linker it is only a transitive dependency of `@types/bun`, so bunfig.toml hoists it with `publicHoistPattern` instead of adding a direct dependency.
