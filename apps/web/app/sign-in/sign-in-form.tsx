@@ -6,19 +6,20 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, type SubmitEvent } from "react";
 import { Field, FormError, formText, invalidFields } from "@/components/auth-form";
 import { Button } from "@/components/ui/button";
-import { meQueryKey, safeNext, signIn, useMe } from "@/lib/session";
+import { Separator } from "@/components/ui/separator";
+import { type Me, meQueryKey, safeNext, signIn, signInDemo, useMe } from "@/lib/session";
 
 export function SignInForm() {
   const next = safeNext(useSearchParams().get("next"));
   const router = useRouter();
   const queryClient = useQueryClient();
   const me = useMe();
-  const submit = useMutation({
-    mutationFn: signIn,
-    onSuccess: (signedIn) => {
-      queryClient.setQueryData(meQueryKey, signedIn);
-    },
-  });
+  const onSignedIn = (signedIn: Me) => {
+    queryClient.setQueryData(meQueryKey, signedIn);
+  };
+  const submit = useMutation({ mutationFn: signIn, onSuccess: onSignedIn });
+  const demo = useMutation({ mutationFn: signInDemo, onSuccess: onSignedIn });
+  const busy = submit.isPending || demo.isPending;
 
   // Signed in, either already or just now: go on to where the user was headed.
   const signedIn = me.data != null;
@@ -30,6 +31,7 @@ export function SignInForm() {
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    demo.reset();
     const form = new FormData(event.currentTarget);
     submit.mutate({ email: formText(form, "email"), password: formText(form, "password") });
   }
@@ -56,9 +58,27 @@ export function SignInForm() {
         invalid={invalid}
       />
       <FormError error={submit.error} />
-      <Button type="submit" className="w-full" disabled={submit.isPending}>
+      <Button type="submit" className="w-full" disabled={busy}>
         {submit.isPending ? "Signing in…" : "Sign in"}
       </Button>
+      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+        <Separator className="flex-1" />
+        or
+        <Separator className="flex-1" />
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        disabled={busy}
+        onClick={() => {
+          submit.reset();
+          demo.mutate();
+        }}
+      >
+        {demo.isPending ? "Opening the demo…" : "Try the demo as a dispatcher"}
+      </Button>
+      <FormError error={demo.error} />
       <p className="text-center text-sm text-muted-foreground">
         New to Relay?{" "}
         <Link href="/sign-up" className="text-foreground underline underline-offset-4">

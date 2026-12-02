@@ -8,6 +8,7 @@ const knownCodes = [
   "rate_limited",
   "forbidden_origin",
   "unauthenticated",
+  "demo_unavailable",
 ] as const;
 
 export type ApiErrorCode = (typeof knownCodes)[number] | "unexpected";
@@ -49,6 +50,8 @@ function message(code: ApiErrorCode, status: number, retryAfter: string | null):
       return "The API does not accept requests from this address.";
     case "unauthenticated":
       return "You are signed out.";
+    case "demo_unavailable":
+      return "The demo is not available right now. Try again shortly.";
     case "unexpected":
       return status >= 500
         ? `The API is not responding (HTTP ${String(status)}). Try again shortly.`

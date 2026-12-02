@@ -47,6 +47,12 @@ describe("readApiError", () => {
     expect(error.code).toBe("forbidden_origin");
   });
 
+  test("503 demo_unavailable", async () => {
+    const error = await readApiError(json(503, { status: "demo_unavailable" }));
+    expect(error.code).toBe("demo_unavailable");
+    expect(error.message).toBe("The demo is not available right now. Try again shortly.");
+  });
+
   test("a non-JSON 5xx, such as the rewrite's error page, is unexpected", async () => {
     const error = await readApiError(
       new Response("<html>Internal Server Error</html>", { status: 500 }),

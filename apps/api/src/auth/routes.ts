@@ -107,6 +107,25 @@ const signInRoute = createRoute({
   },
 });
 
+const demoRoute = createRoute({
+  method: "post",
+  path: "/auth/demo",
+  tags: ["Auth"],
+  summary: "Sign in to the demo",
+  description:
+    "Signs in as the shared demo dispatcher of Northline Couriers, creating the account on " +
+    "first use. Takes no body: the password never leaves the API.",
+  responses: {
+    200: signedIn("Signed in as the demo dispatcher; the session cookie is set"),
+    403: forbidden,
+    429: rateLimited,
+    503: json(
+      status("DemoUnavailable", "demo_unavailable"),
+      "The demo account cannot be signed into right now",
+    ),
+  },
+});
+
 const signOutRoute = createRoute({
   method: "post",
   path: "/auth/sign-out",
@@ -165,6 +184,9 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, accounts: Accounts)
     signInByEmail: createLimiter({ max: 5, windowMs: MINUTE }),
     signInByIp: createLimiter({ max: 20, windowMs: MINUTE }),
     signUpByIp: createLimiter({ max: 5, windowMs: 60 * MINUTE }),
+    // Per IP only: a limit on the one shared demo email would let anyone lock
+    // everyone else out of the demo.
+    demoByIp: createLimiter({ max: 10, windowMs: MINUTE }),
   };
 
   function setCookies(c: Context<AppEnv>, cookies: string[]) {
@@ -196,6 +218,16 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, accounts: Accounts)
 
     const result = await accounts.signIn(body, c.req.raw.headers);
     if (!result.ok) return c.json({ status: "invalid_credentials" as const }, 401);
+    setCookies(c, result.cookies);
+    return c.json(toMe(result.principal), 200);
+  });
+
+  app.openapi(demoRoute, async (c) => {
+    const wait = overLimit([[limits.demoByIp, clientIp(c)]]);
+    if (wait !== undefined) return tooMany(c, wait);
+
+    const result = await accounts.signInDemo(c.req.raw.headers);
+    if (!result.ok) return c.json({ status: "demo_unavailable" as const }, 503);
     setCookies(c, result.cookies);
     return c.json(toMe(result.principal), 200);
   });

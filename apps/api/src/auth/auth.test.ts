@@ -12,6 +12,7 @@ import {
   sessionCookie,
   signUp,
   TEST_SECRET,
+  testDemo,
 } from "../tenancy-testing.ts";
 import { WEB_ORIGIN } from "../testing.ts";
 import { createAccounts } from "./accounts.ts";
@@ -293,7 +294,7 @@ describe("sign-up atomicity against the real pool", () => {
         for each row execute function refuse_${run}();`);
     try {
       const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret: TEST_SECRET });
-      const app = appFor(createAccounts(auth, db), db);
+      const app = appFor(createAccounts(auth, db, testDemo), db);
       const res = await app.request("/auth/sign-up", {
         method: "POST",
         headers: { "content-type": "application/json" },

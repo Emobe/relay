@@ -3,6 +3,7 @@ import { findMembership, undoSignUp } from "@relay/db/members";
 import type { OrgId } from "@relay/db/org-scope";
 import { isAPIError } from "better-auth/api";
 import type { Auth } from "./auth.ts";
+import { createDemoSignIn, type DemoAccount, type DemoResult } from "./demo.ts";
 
 // Who is signed in, as every route sees it. orgId and userId stay on the
 // server: responses carry only what `toMe` picks out (invariant 8).
@@ -37,6 +38,7 @@ export type SignInResult = ({ ok: true } & Signed) | { ok: false; reason: "inval
 export interface Accounts {
   signUp(input: SignUpInput, headers: Headers): Promise<SignUpResult>;
   signIn(input: SignInInput, headers: Headers): Promise<SignInResult>;
+  signInDemo(headers: Headers): Promise<DemoResult>;
   signOut(headers: Headers): Promise<string[]>;
   current(headers: Headers): Promise<Principal | undefined>;
 }
@@ -47,7 +49,7 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === "string" ? code : undefined;
 }
 
-export function createAccounts(auth: Auth, db: Database): Accounts {
+export function createAccounts(auth: Auth, db: Database, demo: DemoAccount): Accounts {
   async function principalFor(user: { id: string; name: string; email: string }) {
     const membership = await findMembership(db, user.id);
     if (membership === undefined) return undefined;
@@ -66,7 +68,7 @@ export function createAccounts(auth: Auth, db: Database): Accounts {
     return principal;
   }
 
-  return {
+  const credentials = {
     // Creates the user, their organisation and their membership. Better
     // Auth writes the user, the organisation and the membership in separate
     // transactions, so when the organisation or membership fails, what was
@@ -125,6 +127,11 @@ export function createAccounts(auth: Auth, db: Database): Accounts {
         cookies: signedIn.headers.getSetCookie(),
       };
     },
+  } satisfies Pick<Accounts, "signUp" | "signIn">;
+
+  return {
+    ...credentials,
+    signInDemo: createDemoSignIn(credentials, demo),
 
     // Deletes the session in the cookie, if any, and returns the headers that
     // clear it in the browser. Signing out without a session is not an error.

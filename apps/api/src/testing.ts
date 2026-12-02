@@ -10,6 +10,7 @@ const unused = () => Promise.reject(new Error("not used by this test"));
 export const signedOut: Accounts = {
   signUp: unused,
   signIn: unused,
+  signInDemo: unused,
   signOut: unused,
   current: () => Promise.resolve(undefined),
 };
