@@ -26,6 +26,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 1.7 "Try the demo as a dispatcher" button signing into a seeded demo account.
 - 2.1 Job state machine in the shared package.
 - 2.2 Schema: depots (PostGIS point), drivers, vehicles, shifts.
+- 2.3 Schema: jobs and job events, with constraints and indexes.
 
 ## Works
 
@@ -51,6 +52,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Demo sign-in (`apps/api/src/auth/demo.ts`, `POST /auth/demo`, `apps/web/app/sign-in/sign-in-form.tsx`), per ADR 0003's Demo section: the sign-in page has a "Try the demo as a dispatcher" button under the form that signs in as the shared demo dispatcher, Demo Dispatcher (`demo@northline.example`) of Northline Couriers, and goes on to next. The route takes no body; the API creates the account through the normal sign-up on first use, and two first presses in one process share one sign-up. The password is an HMAC-SHA256 of `BETTER_AUTH_SECRET` (Bun's CryptoHasher), so it is in no file, variable or bundle. 200 `Me` with the session cookie, 403 `forbidden_origin`, 429 past 10 presses a minute per IP (no per-email limit, so nobody can lock the shared account), 503 `demo_unavailable` when the demo email has another password, shown on the page under the button. Tests against the Compose Postgres use a test-only demo email. Owner checked.
 - Job state machine (`packages/shared/src/jobs.ts`, export `@relay/shared/jobs`), per PRODUCT.md's Domain rules: statuses created, assigned, picked_up, in_transit, delivered, failed, cancelled; actors dispatcher and system; failure reasons no_one_home, access_problem, refused. Dispatchers assign (created to assigned), unassign (assigned to created) and cancel (created or assigned to cancelled); the system picks up (assigned), starts delivery (picked_up), delivers and fails (in_transit, fail needs a listed reason). Each action belongs to one actor, so the system can never assign. Delivered, failed and cancelled are terminal, and a reassign is an unassign then an assign. `transition(status, action, actor)` returns the next status or a refusal code (`wrong_actor`, `invalid_from_status`, `reason_required`); `allowedActions(status, actor)` lists the moves open to an actor. Pure, no database. Tests cover every status, action and actor (98) against a hand-written table. Nothing imports it yet. Owner checked.
 - Fleet schema (`packages/db/src/schema/fleet.ts`, migration `0003_fleet`): `depot` (name, address, postcode, location as `geometry(Point,4326)`), `driver` (name), `vehicle` (registration) and `shift` (driver, vehicle, day, starts_at, ends_at). Every table has a uuid id, `org_id` cascading from `organization` and `created_at`. One depot per org; registrations are unique per org. Shifts reference drivers and vans through composite `(org_id, id)` foreign keys, so the database refuses another org's; a shift ends after it starts, `day` is its start date in Europe/London, and a driver and a van each have at most one shift a day. The `point` column type (`schema/columns.ts`, with the shared id and timestamp helpers) reads and writes `[lng, lat]` in SRID 4326, because Drizzle 0.45.4's `geometry()` drops the SRID. Tests against the Compose Postgres cover every constraint, `inOrg` scoping and the org delete removing the fleet. No data access functions or endpoints use it yet. Owner checked.
+- Jobs schema (`packages/db/src/schema/jobs.ts`, migrations `0004_jobs` and `0005_job_event_append_only`): `job` (reference, customer name, address, postcode, location point, service, day, window, status, failure reason, driver, scheduled stop time, tracking token, proof of delivery) and `job_event` (type, failure reason, actor, actor user, occurred_at). Status, service, action, actor and reason values come from `@relay/shared/jobs`. A failed job has a reason; a job has a driver and a stop time exactly when it is assigned, picked up, in transit, delivered or failed; only a delivered job has proof. A Same-day window is 2 hours, a Standard one longer and at most 6, at any time of day; `day` is the window's start date in Europe/London. The tracking token is 22 random base64url characters, unique across orgs. A job references its driver's shift on its day through `(org_id, driver_id, day)`, so another org's driver or one with no shift that day is refused. An event's dispatcher must be a member of the same org (`(org_id, actor_user_id)` to `member`); the system acts with no user. A trigger refuses any update or direct delete of an event; deleting its job or org still removes it. Tests against the Compose Postgres cover every constraint, the trigger, `inOrg` scoping and the org delete. No data access functions or endpoints use it yet. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -63,7 +65,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 2.3 on.
+Everything in docs/ROADMAP.md from 2.4 on.
 
 ## Findings
 
@@ -124,6 +126,11 @@ Everything in docs/ROADMAP.md from 2.3 on.
 - A signed-in screen that loses the API keeps its stale session until something refetches it (a reload or window focus); then the banner shows.
 - Testing a branch with `bun run dev` needs the Compose `app` profile stopped, or rebuilt with `--build`, because both use ports 3100 and 4000. `WEB_ORIGIN` must match the address in the browser, so http://127.0.0.1:3100 gets 403 `forbidden_origin`.
 - Piping `bun run check` into `head` can kill the API tests partway and leave a committed test user (ana@example.test) in the local database, which makes the next run fail with 409. Write the output to a file instead.
+
+- Delivery windows are not tied to clock hours (owner, 2026-12-02): the demo should look busy whenever someone visits, day or night. PRODUCT.md still describes a nightly reseed and "a working day in progress"; 2.5 (shift times) and phase 4 (the simulation clock) decide how night visits work, and changing PRODUCT.md's wording is the owner's call.
+- Deleting a user who has job events is refused by `job_event_actor_fk`, so the history stays whole. Resetting the demo by deleting the demo user stops working once that user has changed a job; deleting the organisation still works.
+- In `0004_jobs.sql` the two new unique keys (`member (org_id, user_id)`, `shift (org_id, driver_id, day)`) were moved by hand above the foreign keys that use them, because drizzle-kit 0.31.11 put them after. Any migration that adds a unique key and a foreign key to it needs the same check.
+- The append-only trigger allows a delete from inside any trigger (`pg_trigger_depth() > 1`), not only a foreign key cascade.
 
 ## Needs your run
 
