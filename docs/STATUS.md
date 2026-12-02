@@ -27,6 +27,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 2.1 Job state machine in the shared package.
 - 2.2 Schema: depots (PostGIS point), drivers, vehicles, shifts.
 - 2.3 Schema: jobs and job events, with constraints and indexes.
+- 2.4 Van routes: one of the 12 drawn and saved (owner's call to add the other 11 at the end of the build).
 
 ## Works
 
@@ -65,10 +66,14 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 2.4 on.
+Everything in docs/ROADMAP.md from 2.5 on.
+
+Routes: 11 of the 12 van routes in PRODUCT.md are not drawn yet. The owner will add them at the end, before 9.4.
 
 ## Findings
 
+- One route is saved at `packages/sim/data/routes.geojson` (a FeatureCollection with one LineString, 39 points, Headingley to Chapel Allerton), as the owner drew it. PRODUCT.md says 10 to 20 points; the owner chose to leave it (2026-12-02). Not committed yet.
+- Until the other 11 routes exist, 2.5 may give all 12 vans the one route, each at a different time offset. A van's position is a function of its route and the clock, so adding routes later only changes which route a van uses.
 - ADR 0001 is Accepted. Bun is 1.4.5, the pinned version. Docker 29.8.1, Compose 5.7.1 and Buildx 0.39.0 work.
 - The repo is local only, with no GitHub remote. The owner is not publishing it yet. Pushing and PRs are skipped until there is a remote, and 0.13 (CI on GitHub Actions) needs one.
 - The default branch is master, not main. The owner chose this. Step branches are cut from master.
