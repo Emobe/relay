@@ -11,7 +11,6 @@ interface MemberBody {
   id: string;
   name: string;
   email: string;
-  role: string;
   joinedAt: string;
 }
 
@@ -27,8 +26,8 @@ describe("GET /members", () => {
     await withRollback(async (tx) => {
       const { app, alpha, beta } = await twoOrgs(tx);
       const alphaMembers = await membersOf(app, alpha);
-      expect(alphaMembers.map(({ name, email, role }) => ({ name, email, role }))).toEqual([
-        { name: ana.name, email: ana.email, role: "admin" },
+      expect(alphaMembers.map(({ name, email }) => ({ name, email }))).toEqual([
+        { name: ana.name, email: ana.email },
       ]);
       expect(Number.isNaN(Date.parse(alphaMembers[0]?.joinedAt ?? ""))).toBe(false);
       expect((await membersOf(app, beta)).map((m) => m.email)).toEqual([ben.email]);

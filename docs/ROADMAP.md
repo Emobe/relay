@@ -45,7 +45,7 @@ Every layer runs and is connected, doing one trivial thing each. No domain code.
 - 1.3 Web sign-up and sign-in pages, signed-in layout, sign-out, redirect when signed out.
 - 1.4 Org-scoped data access helper and the tenant isolation test pattern every later endpoint copies.
 - 1.5 Role checks on the server (admin, dispatcher) with tests.
-- 1.6 Invitations: admin invites a dispatcher, email to a local mail catcher in Compose, accept flow.
+- 1.6 One role: remove the admin and dispatcher split. Everyone who signs in is a dispatcher, the ping routes need only a session, and the role checks, the role in API responses and the role helpers go. The member role column stays, fixed to dispatcher, because Better Auth requires it. Tests.
 - 1.7 "Try the demo as a dispatcher" button signing into a seeded demo account.
 
 ## Phase 2: Domain model and seed
@@ -124,7 +124,7 @@ Every layer runs and is connected, doing one trivial thing each. No domain code.
 - 10.1 (deferred) Webhooks with signed payloads, retries and replay
 - 10.2 (deferred) Day replay on the map
 - 10.3 (deferred) CSV export and a scheduled daily report email
-- 10.4 (deferred) Audit log of admin and dispatcher changes
+- 10.4 (deferred) Audit log of dispatcher changes
 - 10.5 (deferred) Load test with results in the README
 - 10.6 (deferred) Tracing across web, API and worker
 - 10.7 (deferred) Postgres Row Level Security as a second tenancy guard

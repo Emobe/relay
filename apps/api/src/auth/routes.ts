@@ -1,5 +1,4 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
-import { Role } from "@relay/shared/auth";
 import type { Context } from "hono";
 import type { AppEnv } from "../app-env.ts";
 import { createLimiter, type Limiter } from "../rate-limit.ts";
@@ -18,7 +17,6 @@ const Me = z
   .object({
     user: z.object({ name: z.string(), email: z.email() }),
     organisation: z.object({ name: z.string() }),
-    role: Role,
   })
   .openapi("Me");
 
@@ -67,10 +65,6 @@ export const unauthenticated = json(
   status("Unauthenticated", "unauthenticated"),
   "No valid session",
 );
-export const forbiddenRole = json(
-  status("ForbiddenRole", "forbidden_role"),
-  "Signed in, but the user's role may not do this",
-);
 const NotFound = status("NotFound", "not_found");
 export const notFound = (description: string) => json(NotFound, description);
 const signedIn = (description: string) => ({
@@ -83,8 +77,7 @@ const signUpRoute = createRoute({
   path: "/auth/sign-up",
   tags: ["Auth"],
   summary: "Sign up",
-  description:
-    "Creates a user, a new organisation and the user's admin membership, and signs the user in.",
+  description: "Creates a user and a new organisation for them, and signs the user in.",
   request: { body: { content: { "application/json": { schema: SignUpBody } }, required: true } },
   responses: {
     201: signedIn("Signed up and signed in; the session cookie is set"),
@@ -131,7 +124,7 @@ const meRoute = createRoute({
   path: "/me",
   tags: ["Auth"],
   summary: "Current user",
-  description: "The signed-in user, their organisation and their role.",
+  description: "The signed-in user and their organisation.",
   security: [{ session: [] }],
   responses: {
     200: json(Me, "The signed-in user"),
@@ -141,7 +134,7 @@ const meRoute = createRoute({
 
 // Only the public fields: no user, organisation or session ids (invariant 8).
 function toMe(principal: Principal): z.infer<typeof Me> {
-  return { user: principal.user, organisation: principal.organisation, role: principal.role };
+  return { user: principal.user, organisation: principal.organisation };
 }
 
 // Best effort until 3.4. A proxy that appends puts the address it saw last,

@@ -1,11 +1,11 @@
 import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import type { Database } from "@relay/db/client";
 import * as schema from "@relay/db/schema";
-import type { Role } from "@relay/shared/auth";
+import { MEMBER_ROLE } from "@relay/shared/auth";
 import { betterAuth } from "better-auth";
 import { organization } from "better-auth/plugins";
 import { createAccessControl } from "better-auth/plugins/access";
-import { adminAc, defaultStatements, memberAc } from "better-auth/plugins/organization/access";
+import { defaultStatements, memberAc } from "better-auth/plugins/organization/access";
 
 // Better Auth as a library behind our own routes (ADR 0003, Option B). Its HTTP
 // handler is never mounted, so nothing it returns reaches a client unless a
@@ -13,12 +13,9 @@ import { adminAc, defaultStatements, memberAc } from "better-auth/plugins/organi
 
 const ac = createAccessControl(defaultStatements);
 
-// Better Auth's own permissions for each role: an admin may invite and manage
-// members, a dispatcher may not. Domain permissions are our checks (1.5).
-const roles = {
-  admin: ac.newRole(adminAc.statements),
-  dispatcher: ac.newRole(memberAc.statements),
-} satisfies Record<Role, unknown>;
+// The one role (PRODUCT.md), with Better Auth's plain member permissions. We
+// never call its member or invitation endpoints, so nothing checks them.
+const roles = { [MEMBER_ROLE]: ac.newRole(memberAc.statements) };
 
 export interface AuthOptions {
   db: Database;
@@ -34,7 +31,7 @@ export function createAuth({ db, webOrigin, secret }: AuthOptions) {
     secret,
     database: drizzleAdapter(db, { provider: "pg", schema, transaction: true }),
     emailAndPassword: { enabled: true },
-    // Off, so sign-out and role changes apply on the very next request.
+    // Off, so sign-out applies on the very next request.
     session: { cookieCache: { enabled: false } },
     advanced: { cookiePrefix: "relay", database: { generateId: "uuid" } },
     telemetry: { enabled: false },
@@ -42,7 +39,7 @@ export function createAuth({ db, webOrigin, secret }: AuthOptions) {
       organization({
         ac,
         roles,
-        creatorRole: "admin",
+        creatorRole: MEMBER_ROLE,
         // Organisations are created only by our sign-up route.
         allowUserToCreateOrganization: false,
       }),

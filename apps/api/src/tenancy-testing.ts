@@ -94,14 +94,14 @@ export function sessionCookie(res: Response): string {
 }
 
 // Signs up through the real route, which makes a new organisation with the
-// person as its admin. Returns their session cookie.
+// person in it. Returns their session cookie.
 export async function signUp(app: App, who: Person = ana) {
   const res = await send(app, "POST", "/auth/sign-up", { body: who, origin: WEB_ORIGIN });
   expect(res.status).toBe(201);
   return sessionCookie(res);
 }
 
-// Two organisations, each with its admin signed in.
+// Two organisations, each with its one user signed in.
 export async function twoOrgs(db: Database) {
   const app = appOn(db);
   const alpha = await signUp(app, ana);

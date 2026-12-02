@@ -1,7 +1,6 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@relay/db/client";
 import { findMember, listMembers, type Member as MemberRow } from "@relay/db/members";
-import { Role } from "@relay/shared/auth";
 import type { AppEnv } from "./app-env.ts";
 import type { Accounts } from "./auth/accounts.ts";
 import { json, notFound, unauthenticated } from "./auth/routes.ts";
@@ -9,14 +8,13 @@ import { requireSession } from "./auth/session.ts";
 
 // The signed-in user's organisation's members. The organisation comes from the
 // session only, so another organisation's member is a 404 like an unknown id
-// (ADR 0003, invariant 2). Managing members comes with roles and invitations.
+// (ADR 0003, invariant 2).
 
 const Member = z
   .object({
     id: z.uuid(),
     name: z.string(),
     email: z.email(),
-    role: Role,
     joinedAt: z.iso.datetime(),
   })
   .openapi("Member");
@@ -57,7 +55,6 @@ function toMember(row: MemberRow): z.infer<typeof Member> {
     id: row.id,
     name: row.name,
     email: row.email,
-    role: Role.parse(row.role),
     joinedAt: row.joinedAt.toISOString(),
   };
 }

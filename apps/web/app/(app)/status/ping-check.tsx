@@ -2,7 +2,6 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { useMe } from "@/lib/session";
 
 type PingState = "waiting" | "active" | "completed" | "failed";
 
@@ -12,9 +11,6 @@ interface Ping {
   enqueuedAt: string;
   finishedAt?: string;
 }
-
-// The API refuses pings to anyone but an admin; this keeps the page in step.
-const ADMINS_ONLY = "Only admins can send a ping.";
 
 // A ping still waiting after this long means no worker is consuming the queue.
 const NO_WORKER_AFTER_MS = 10_000;
@@ -37,8 +33,6 @@ function isPing(body: unknown): body is Ping {
 async function readPing(response: Response): Promise<Ping> {
   const body: unknown = await response.json().catch(() => null);
   if (response.status === 503) throw new Error("Queue unavailable: Redis is unreachable");
-  // The role can change mid-session; the next request tells us.
-  if (response.status === 403) throw new Error(ADMINS_ONLY);
   if (!isPing(body)) throw new Error(`Ping failed (HTTP ${String(response.status)})`);
   return body;
 }
@@ -64,20 +58,6 @@ function summary(ping: Ping, now: number) {
 }
 
 export function PingCheck() {
-  const role = useMe().data?.role;
-  return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-medium">Queue</h2>
-      {role === "admin" && <PingControls />}
-      {role === "dispatcher" && <p className="text-sm text-muted-foreground">{ADMINS_ONLY}</p>}
-      {role === undefined && (
-        <p className="text-sm text-muted-foreground">Waiting for the API to check your role.</p>
-      )}
-    </section>
-  );
-}
-
-function PingControls() {
   const send = useMutation({ mutationFn: sendPing });
   const sent = send.data;
 
@@ -99,7 +79,8 @@ function PingControls() {
   const error = send.error ?? ping.error;
 
   return (
-    <>
+    <section className="space-y-3">
+      <h2 className="text-lg font-medium">Queue</h2>
       <div className="flex items-center gap-3">
         <Button
           onClick={() => {
@@ -118,6 +99,6 @@ function PingControls() {
         )}
       </div>
       {error && <p className="text-sm text-red-600">{error.message}</p>}
-    </>
+    </section>
   );
 }

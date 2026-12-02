@@ -1,12 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { Role } from "@relay/shared/auth";
 import { ApiError, apiFetch, postJson, readApiError } from "./api";
 
 // The API's Me schema: public fields only, no ids (invariant 8).
 export interface Me {
   user: { name: string; email: string };
   organisation: { name: string };
-  role: Role;
 }
 
 export interface SignInInput {
@@ -28,8 +26,7 @@ export function isMe(body: unknown): body is Me {
   return (
     typeof body["user"]["name"] === "string" &&
     typeof body["user"]["email"] === "string" &&
-    typeof body["organisation"]["name"] === "string" &&
-    Role.safeParse(body["role"]).success
+    typeof body["organisation"]["name"] === "string"
   );
 }
 

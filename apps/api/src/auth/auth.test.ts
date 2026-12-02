@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { account, member, organization, session, user } from "@relay/db/schema";
 import { testDb, type Tx, withRollback } from "@relay/db/testing";
+import { MEMBER_ROLE } from "@relay/shared/auth";
 import {
   ana,
   appFor,
@@ -35,14 +36,13 @@ async function existingIds(tx: Tx): Promise<Set<string>> {
 const added = <T extends { id: string }>(rows: T[], before: Set<string>) =>
   rows.filter((row) => !before.has(row.id));
 
-const meOf = (who: Person, role = "admin") => ({
+const meOf = (who: Person) => ({
   user: { name: who.name, email: who.email },
   organisation: { name: who.organisationName },
-  role,
 });
 
 describe("POST /auth/sign-up", () => {
-  test("creates the user, their organisation and an admin membership, and signs in", async () => {
+  test("creates the user, their organisation and their dispatcher membership, and signs in", async () => {
     await withRollback(async (tx) => {
       const before = await existingIds(tx);
       const app = appOn(tx);
@@ -57,7 +57,7 @@ describe("POST /auth/sign-up", () => {
       expect(created).toBeDefined();
       expect(memberships).toHaveLength(1);
       expect(memberships[0]?.userId).toBe(created?.id ?? "");
-      expect(memberships[0]?.role).toBe("admin");
+      expect(memberships[0]?.role).toBe(MEMBER_ROLE);
       expect(orgs.map((org) => org.name)).toEqual([ana.organisationName]);
       expect(memberships[0]?.organizationId).toBe(orgs[0]?.id ?? "");
 

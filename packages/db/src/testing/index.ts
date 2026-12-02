@@ -1,5 +1,4 @@
-import type { Role } from "@relay/shared/auth";
-import { eq, TransactionRollbackError } from "drizzle-orm";
+import { TransactionRollbackError } from "drizzle-orm";
 import { createDb, type Database, type Db, type Tx } from "../client.ts";
 import { env } from "../env.ts";
 import type { OrgId } from "../org-scope.ts";
@@ -28,10 +27,10 @@ export const fakeOrgId = (id: string) => id as OrgId;
 
 export interface TestOrg {
   orgId: OrgId;
-  adminMemberId: string;
+  memberId: string;
 }
 
-// An organisation with one admin, written straight to the tables, for data
+// An organisation with one member, written straight to the tables, for data
 // access tests. API tests sign up through the real routes instead.
 export async function createTestOrg(db: Database, name: string): Promise<TestOrg> {
   const [org] = await db
@@ -39,19 +38,12 @@ export async function createTestOrg(db: Database, name: string): Promise<TestOrg
     .values({ name, slug: crypto.randomUUID() })
     .returning({ id: organization.id });
   if (org === undefined) throw new Error("organisation not created");
-  const adminMemberId = await addTestMember(db, org.id as OrgId, {
-    name: `${name} Admin`,
-    role: "admin",
-  });
-  return { orgId: org.id as OrgId, adminMemberId };
+  const memberId = await addTestMember(db, org.id as OrgId, `${name} Dispatcher`);
+  return { orgId: org.id as OrgId, memberId };
 }
 
 // A user and their membership in orgId. Returns the member id.
-export async function addTestMember(
-  db: Database,
-  orgId: OrgId,
-  { name, role }: { name: string; role: Role },
-): Promise<string> {
+export async function addTestMember(db: Database, orgId: OrgId, name: string): Promise<string> {
   const [created] = await db
     .insert(user)
     .values({ name, email: `${crypto.randomUUID()}@example.test` })
@@ -59,21 +51,8 @@ export async function addTestMember(
   if (created === undefined) throw new Error("user not created");
   const [row] = await db
     .insert(member)
-    .values({ organizationId: orgId, userId: created.id, role })
+    .values({ organizationId: orgId, userId: created.id })
     .returning({ id: member.id });
   if (row === undefined) throw new Error("member not created");
   return row.id;
-}
-
-// Gives the user with this email a new role in their organisation, the way 1.6
-// will let an admin. Lets API tests make a dispatcher out of a real sign-up.
-export async function setTestRole(db: Database, email: string, role: Role): Promise<void> {
-  const [found] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
-  if (found === undefined) throw new Error(`no user ${email}`);
-  const updated = await db
-    .update(member)
-    .set({ role })
-    .where(eq(member.userId, found.id))
-    .returning({ id: member.id });
-  if (updated.length !== 1) throw new Error(`${email} has no membership`);
 }

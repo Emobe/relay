@@ -2,7 +2,7 @@ import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../app-env.ts";
 import type { Accounts } from "./accounts.ts";
 
-// Resolves the session cookie to one principal (user, organisation, role) and
+// Resolves the session cookie to one principal (user and organisation) and
 // sets it on the request, or answers 401. Routes take the organisation from
 // here only, never from the request (ADR 0003).
 export function requireSession(accounts: Accounts) {
