@@ -23,6 +23,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 1.4 Org-scoped data access helper and the tenant isolation test pattern.
 - 1.5 Role checks on the server (admin, dispatcher) with tests.
 - 1.6 One role: everyone who signs in is a dispatcher.
+- 1.7 "Try the demo as a dispatcher" button signing into a seeded demo account.
 
 ## Works
 
@@ -45,6 +46,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Web auth (`apps/web/app/sign-in`, `apps/web/app/sign-up`, `apps/web/components/auth-gate.tsx`, `apps/web/components/user-menu.tsx`, `apps/web/lib/api.ts`, `apps/web/lib/session.ts`), per ADR 0003's Web section: `/sign-up` and `/sign-in` are public pages without the sidebar that call `POST /api/auth/sign-up` and `/api/auth/sign-in` through the rewrite with TanStack Query; there is no Better Auth client, route handler, server action or `proxy.ts` in apps/web. `AuthGate` wraps the signed-in layout and asks `GET /api/me`: signed out sends the browser to `/sign-in?next=<path>`, and `safeNext` keeps next to a path on this site (not `//host`, `/\host`, a scheme, stripped tabs or newlines, or the auth pages). Signed in, `/sign-in` goes on to next and `/sign-up` to `/`. Each API error has its own message (400 with the fields highlighted, 401, 409 with the email highlighted, 429 with the Retry-After seconds, 403, and the rewrite's 500 while the API is down). The header shows the organisation name and the sidebar footer the user's name and email with Sign out; Sign in is no longer in the sidebar. While the API is unreachable the screens stay up with a "Cannot reach the API" banner and the session check retries every 5 seconds, so the status page still shows the API down; when the API is back a signed-out browser goes to sign-in. Signed in, the status page's Realtime section is live again. apps/web has shadcn Label and Card (no new packages) and runs bun tests for error reading, `isMe` and `safeNext`. Owner checked.
 - Org scoping (`packages/db/src/org-scope.ts`, `packages/db/src/members.ts`, `apps/api/src/members.ts`, `apps/api/src/tenancy-testing.ts`), per ADR 0003 Option S1: `OrgId` is a branded type that only the membership lookup and the test helpers make, so a raw id from a request cannot reach org-scoped data access, and `inOrg` is the where clause every org-scoped query uses. `GET /members` and `GET /members/{id}` are the first org-scoped endpoints, with the organisation taken from the session only; another organisation's member is a 404 with the same body as an unknown id, and responses carry no org or user id. `twoOrgs` and `expectTenantIsolated` are the tenant isolation check every org-scoped endpoint's tests run. Integration tests run against the Compose Postgres. Merged by the owner (PR #11).
 - One role (`packages/shared/src/auth.ts`, `packages/db/drizzle/0002_one_role.sql`, `apps/api/src/auth/auth.ts`), per PRODUCT.md: everyone who signs in is a dispatcher. Migration `0002_one_role` sets every member to `dispatcher` and the checks on `member.role` and `invitation.role` allow only `MEMBER_ROLE` (`dispatcher`); Better Auth's organization plugin has that one role and `creatorRole: MEMBER_ROLE`. Nothing reads the role: 1.5's `requireRole`, `forbidden_role`, `setTestRole` and the role tests are gone, and `/me` and the member responses carry no role. `POST /ping` and `GET /ping/{id}` need only a session (401 in the OpenAPI spec, no 403). The status page always shows Send ping, the user menu shows name and email only, and sign-up no longer mentions admin. apps/web no longer depends on `@relay/shared`, and its Dockerfile no longer copies it. Tests: any signed-in user reaches the ping handlers, signed out gets 401, and the database refuses a role other than dispatcher. Owner checked.
+- Demo sign-in (`apps/api/src/auth/demo.ts`, `POST /auth/demo`, `apps/web/app/sign-in/sign-in-form.tsx`), per ADR 0003's Demo section: the sign-in page has a "Try the demo as a dispatcher" button under the form that signs in as the shared demo dispatcher, Demo Dispatcher (`demo@northline.example`) of Northline Couriers, and goes on to next. The route takes no body; the API creates the account through the normal sign-up on first use, and two first presses in one process share one sign-up. The password is an HMAC-SHA256 of `BETTER_AUTH_SECRET` (Bun's CryptoHasher), so it is in no file, variable or bundle. 200 `Me` with the session cookie, 403 `forbidden_origin`, 429 past 10 presses a minute per IP (no per-email limit, so nobody can lock the shared account), 503 `demo_unavailable` when the demo email has another password, shown on the page under the button. Tests against the Compose Postgres use a test-only demo email. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -57,7 +59,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 1.6 on.
+Everything in docs/ROADMAP.md from 2.1 on.
 
 ## Findings
 
@@ -122,3 +124,8 @@ Everything in docs/ROADMAP.md from 1.6 on.
 ## Needs your run
 
 Nothing yet.
+
+- Changing the hosted `BETTER_AUTH_SECRET` changes the demo password, so `POST /auth/demo` answers 503 `demo_unavailable` until the demo account is reset (3.6's nightly reseed, or deleting the demo user).
+- The demo account is created on the first press, not by a seed or at startup. 2.5 fills that same organisation (Northline Couriers, found by the demo email) and may create the account itself through the same sign-up.
+- The very first demo press leaves one unused session row from the sign-up, because the route then signs in again for its own cookie.
+- apps/api has no direct drizzle-orm dependency, so API tests filter selected rows in JS instead of using `eq`.
