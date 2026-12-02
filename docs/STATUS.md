@@ -24,6 +24,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 1.5 Role checks on the server (admin, dispatcher) with tests.
 - 1.6 One role: everyone who signs in is a dispatcher.
 - 1.7 "Try the demo as a dispatcher" button signing into a seeded demo account.
+- 2.1 Job state machine in the shared package.
 
 ## Works
 
@@ -47,6 +48,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Org scoping (`packages/db/src/org-scope.ts`, `packages/db/src/members.ts`, `apps/api/src/members.ts`, `apps/api/src/tenancy-testing.ts`), per ADR 0003 Option S1: `OrgId` is a branded type that only the membership lookup and the test helpers make, so a raw id from a request cannot reach org-scoped data access, and `inOrg` is the where clause every org-scoped query uses. `GET /members` and `GET /members/{id}` are the first org-scoped endpoints, with the organisation taken from the session only; another organisation's member is a 404 with the same body as an unknown id, and responses carry no org or user id. `twoOrgs` and `expectTenantIsolated` are the tenant isolation check every org-scoped endpoint's tests run. Integration tests run against the Compose Postgres. Merged by the owner (PR #11).
 - One role (`packages/shared/src/auth.ts`, `packages/db/drizzle/0002_one_role.sql`, `apps/api/src/auth/auth.ts`), per PRODUCT.md: everyone who signs in is a dispatcher. Migration `0002_one_role` sets every member to `dispatcher` and the checks on `member.role` and `invitation.role` allow only `MEMBER_ROLE` (`dispatcher`); Better Auth's organization plugin has that one role and `creatorRole: MEMBER_ROLE`. Nothing reads the role: 1.5's `requireRole`, `forbidden_role`, `setTestRole` and the role tests are gone, and `/me` and the member responses carry no role. `POST /ping` and `GET /ping/{id}` need only a session (401 in the OpenAPI spec, no 403). The status page always shows Send ping, the user menu shows name and email only, and sign-up no longer mentions admin. apps/web no longer depends on `@relay/shared`, and its Dockerfile no longer copies it. Tests: any signed-in user reaches the ping handlers, signed out gets 401, and the database refuses a role other than dispatcher. Owner checked.
 - Demo sign-in (`apps/api/src/auth/demo.ts`, `POST /auth/demo`, `apps/web/app/sign-in/sign-in-form.tsx`), per ADR 0003's Demo section: the sign-in page has a "Try the demo as a dispatcher" button under the form that signs in as the shared demo dispatcher, Demo Dispatcher (`demo@northline.example`) of Northline Couriers, and goes on to next. The route takes no body; the API creates the account through the normal sign-up on first use, and two first presses in one process share one sign-up. The password is an HMAC-SHA256 of `BETTER_AUTH_SECRET` (Bun's CryptoHasher), so it is in no file, variable or bundle. 200 `Me` with the session cookie, 403 `forbidden_origin`, 429 past 10 presses a minute per IP (no per-email limit, so nobody can lock the shared account), 503 `demo_unavailable` when the demo email has another password, shown on the page under the button. Tests against the Compose Postgres use a test-only demo email. Owner checked.
+- Job state machine (`packages/shared/src/jobs.ts`, export `@relay/shared/jobs`), per PRODUCT.md's Domain rules: statuses created, assigned, picked_up, in_transit, delivered, failed, cancelled; actors dispatcher and system; failure reasons no_one_home, access_problem, refused. Dispatchers assign (created to assigned), unassign (assigned to created) and cancel (created or assigned to cancelled); the system picks up (assigned), starts delivery (picked_up), delivers and fails (in_transit, fail needs a listed reason). Each action belongs to one actor, so the system can never assign. Delivered, failed and cancelled are terminal, and a reassign is an unassign then an assign. `transition(status, action, actor)` returns the next status or a refusal code (`wrong_actor`, `invalid_from_status`, `reason_required`); `allowedActions(status, actor)` lists the moves open to an actor. Pure, no database. Tests cover every status, action and actor (98) against a hand-written table. Nothing imports it yet. Owner checked.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -59,7 +61,7 @@ Nothing yet.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 2.1 on.
+Everything in docs/ROADMAP.md from 2.2 on.
 
 ## Findings
 
