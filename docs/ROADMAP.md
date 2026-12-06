@@ -60,6 +60,7 @@ Every layer runs and is connected, doing one trivial thing each. No domain code.
 ## Phase 3: First deploy
 
 - 3.1 (ADR first) Deployment: re-check each host's current free terms and card rules, the API and worker sharing one container when hosted, secrets, migrations on release, cold start handling, nightly demo reset.
+- 3.1a (pending ADR 0004) Hosted image and entry point: the API image also carries apps/worker and packages/sim (source and data), is tagged with the commit SHA and reports it as `RELEASE` on `/health`; `apps/api/src/hosted.ts` runs the API and the ping worker in one process, with no heartbeat. The seed gets its own env schema (`DATABASE_URL`, `BETTER_AUTH_SECRET`). Tests.
 - 3.2 (you) Create the host accounts without a card and add the secrets to GitHub and the hosts.
 - 3.3 Release workflow: build and push images, run migrations, deploy the API, wait for readiness.
 - 3.4 Deploy the web app with the rewrite pointing at the hosted API. Confirm sign-in works on the live URL.
