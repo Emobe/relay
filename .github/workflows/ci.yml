@@ -42,7 +42,15 @@ jobs:
       fail-fast: false
       matrix:
         app: [api, worker, web]
+        include:
+          # Only the API image reports its release (ADR 0004).
+          - app: api
+            build-args: --build-arg RELEASE=${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Built, not pushed: publishing images is the release workflow (3.3).
-      - run: docker buildx build --platform linux/amd64 -f apps/${{ matrix.app }}/Dockerfile .
+      # Built and tagged with the commit, not pushed: publishing images is the
+      # release workflow (3.3).
+      - run: >-
+          docker buildx build --platform linux/amd64 ${{ matrix.build-args }}
+          --tag relay-${{ matrix.app }}:${{ github.sha }}
+          -f apps/${{ matrix.app }}/Dockerfile .

@@ -7,7 +7,7 @@ import type { DemoAccount } from "./auth/demo.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { WEB_ORIGIN } from "./testing.ts";
+import { RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 // For API tests against the Compose Postgres: an app with real auth on a
 // database (usually a rolled-back transaction), real sign-ups, and the tenant
@@ -30,6 +30,7 @@ export function appFor(accounts: Accounts, db: Database) {
     accounts,
     db,
     webOrigin: WEB_ORIGIN,
+    release: RELEASE,
   });
 }
 

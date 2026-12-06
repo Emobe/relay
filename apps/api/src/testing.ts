@@ -5,6 +5,8 @@ import type { Accounts, Principal } from "./auth/accounts.ts";
 
 export const WEB_ORIGIN = "http://localhost:3100";
 
+export const RELEASE = "test-release";
+
 const unused = () => Promise.reject(new Error("not used by this test"));
 
 export const signedOut: Accounts = {

@@ -13,3 +13,21 @@ export function createPingWorker(redisUrl: string, queueName: string): Worker<un
     connection: { url: redisUrl, maxRetriesPerRequest: null },
   });
 }
+
+// Logs what the worker does, for this process and the hosted API's.
+export function logPingWorker(worker: Worker<unknown, PingResult>, queueName: string) {
+  worker.on("ready", () => {
+    console.log(`worker listening on queue "${queueName}"`);
+  });
+  worker.on("completed", (job) => {
+    console.log(`worker: ${job.name} ${String(job.id)} completed`);
+  });
+  worker.on("failed", (job, error) => {
+    console.error(`worker: ${job?.name ?? "job"} ${String(job?.id)} failed:`, error.message);
+  });
+  // Without a listener an unreachable Redis would crash the process. Log it and
+  // let ioredis keep reconnecting.
+  worker.on("error", (error) => {
+    console.error("worker: redis error:", error.message);
+  });
+}

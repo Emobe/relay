@@ -4,7 +4,7 @@ import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { signedIn, WEB_ORIGIN } from "./testing.ts";
+import { signedIn, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
@@ -23,6 +23,7 @@ function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
     accounts: signedIn,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
+    release: RELEASE,
   });
 }
 
@@ -32,10 +33,10 @@ async function get(path: string, checks?: Checks) {
 }
 
 describe("GET /health", () => {
-  test("is ok without touching any dependency", async () => {
+  test("is ok and names the release, without touching any dependency", async () => {
     const { status, body } = await get("/health", { database: down, redis: down });
     expect(status).toBe(200);
-    expect(body).toEqual({ status: "ok" });
+    expect(body).toEqual({ status: "ok", release: RELEASE });
   });
 });
 

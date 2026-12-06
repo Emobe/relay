@@ -4,7 +4,7 @@ import { loadRoutes } from "@relay/sim/routes";
 import { createAccounts } from "./auth/accounts.ts";
 import { createAuth } from "./auth/auth.ts";
 import { DEMO_DISPATCHER, demoPassword } from "./auth/demo.ts";
-import { env } from "./env.ts";
+import { seedEnv as env } from "./seed-env.ts";
 
 // `bun run db:seed`: seeds the demo organisation, Northline Couriers, with
 // today's working day in Leeds and the 90 days before it (roadmap 2.5). The
@@ -14,12 +14,16 @@ import { env } from "./env.ts";
 
 const { db, close } = createDb(env.DATABASE_URL);
 
+// Better Auth needs a base URL. The seed's only session is signed out at once
+// and never reaches a browser, so a fixed local origin does.
+const SEED_ORIGIN = "http://localhost";
+
 // The session cookie's name and value, out of each Set-Cookie header.
 const cookieHeader = (setCookies: string[]) =>
   setCookies.map((cookie) => cookie.split(";")[0]).join("; ");
 
 try {
-  const auth = createAuth({ db, webOrigin: env.WEB_ORIGIN, secret: env.BETTER_AUTH_SECRET });
+  const auth = createAuth({ db, webOrigin: SEED_ORIGIN, secret: env.BETTER_AUTH_SECRET });
   const accounts = createAccounts(auth, db, {
     ...DEMO_DISPATCHER,
     password: demoPassword(env.BETTER_AUTH_SECRET),
