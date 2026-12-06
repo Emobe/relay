@@ -1,0 +1,92 @@
+# Release (ADR 0004, M1): after CI passes on a push to master, build and push
+# the API image, migrate Neon from it, deploy it to Render and wait until it
+# serves. Free on a public repo (invariant 1). Secrets come from the production
+# environment only (invariant 9). The web deploy is added in 3.4.
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [master]
+
+permissions:
+  contents: read
+
+# One release at a time, and never cancel one halfway through a migration.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Only a successful CI run for a push to this repo's master. A fork's pull
+    # request from a branch also named master must not release.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASE: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      # GHCR paths are lowercase, and Render deploys only tags of the image
+      # its service was created with.
+      - name: Name the image
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/relay-api:${RELEASE}" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push the API image
+        run: >-
+          docker buildx build --platform linux/amd64
+          --build-arg "RELEASE=${RELEASE}"
+          --tag "$IMAGE" --push
+          -f apps/api/Dockerfile .
+
+      # Before the deploy, so a failed migration stops the release. Every
+      # migration must also work with the release still serving.
+      - name: Run migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+        run: docker run --rm -e DATABASE_URL -w /app/packages/db "$IMAGE" bun src/migrate-cli.ts
+
+      - name: Deploy to Render
+        env:
+          RELAY_DEPLOY_HOOK: ${{ secrets.RELAY_DEPLOY_HOOK }}
+        run: |
+          img_url=$(jq -rn --arg v "$IMAGE" '$v | @uri')
+          curl -fsS -X POST "${RELAY_DEPLOY_HOOK}&imgURL=${img_url}"
+          echo
+
+      # The new instance answers /health with its release once Render moves
+      # traffic to it. Render's loading page is not JSON, so jq reads nothing.
+      - name: Wait for the release to serve
+        env:
+          API_URL: ${{ secrets.API_URL }}
+        run: |
+          deadline=$((SECONDS + 600))
+          wait_for() {
+            until [ "$(curl -fsS --max-time 30 "${API_URL%/}$1" 2>/dev/null | jq -r "$2" 2>/dev/null)" = "$3" ]; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::$1 did not report $3 within 10 minutes"
+                exit 1
+              fi
+              sleep 10
+            done
+            echo "$1 reports $3"
+          }
+          wait_for /health .release "$RELEASE"
+          wait_for /ready .status ready

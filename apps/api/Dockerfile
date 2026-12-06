@@ -19,6 +19,9 @@ COPY packages/sim/package.json packages/sim/
 RUN bun install --frozen-lockfile --production --filter @relay/api
 
 FROM oven/bun:1.4.5-slim
+# Links the GHCR package to the repo, so the release workflow's GITHUB_TOKEN
+# may push new tags.
+LABEL org.opencontainers.image.source=https://github.com/Emobe/relay
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=deps /app/node_modules node_modules
