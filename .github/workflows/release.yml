@@ -1,7 +1,7 @@
 # Release (ADR 0004, M1): after CI passes on a push to master, build and push
-# the API image, migrate Neon from it, deploy it to Render and wait until it
-# serves. Free on a public repo (invariant 1). Secrets come from the production
-# environment only (invariant 9). The web deploy is added in 3.4.
+# the API image, migrate Neon from it, deploy it to Render, wait until it
+# serves, then deploy the web app. Free on a public repo (invariant 1). Secrets
+# come from the production environment only (invariant 9).
 name: Release
 
 on:
@@ -90,3 +90,13 @@ jobs:
           }
           wait_for /health .release "$RELEASE"
           wait_for /ready .status ready
+
+      # Last, so the web app never goes out ahead of the API it calls.
+      # apps/web/vercel.json turns Vercel's own Git deploys off; the hook
+      # builds master's latest commit. Vercel shows the build, not this job.
+      - name: Deploy the web app
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          curl -fsS -X POST "$VERCEL_DEPLOY_HOOK"
+          echo

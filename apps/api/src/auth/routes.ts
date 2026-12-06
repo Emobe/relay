@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { AppEnv } from "../app-env.ts";
+import { clientIp } from "../client-ip.ts";
 import { createLimiter, type Limiter } from "../rate-limit.ts";
 import type { Accounts, Principal } from "./accounts.ts";
 import { requireSession } from "./session.ts";
@@ -154,19 +155,6 @@ const meRoute = createRoute({
 // Only the public fields: no user, organisation or session ids (invariant 8).
 function toMe(principal: Principal): z.infer<typeof Me> {
   return { user: principal.user, organisation: principal.organisation };
-}
-
-// Best effort until 3.4. A proxy that appends puts the address it saw last,
-// but Next's rewrite sets X-Forwarded-For only when the request has none, so
-// behind it a client can choose its own key. The per-email limit does not rely
-// on this. Without the header it is the socket's address. 3.4 picks the header
-// the hosted chain sets.
-function clientIp(c: Context<AppEnv>): string {
-  const forwarded = c.req.header("x-forwarded-for")?.split(",").at(-1)?.trim();
-  if (forwarded) return forwarded;
-  // Widened: app.request in tests passes no bindings at all.
-  const bindings = c.env as AppEnv["Bindings"] | undefined;
-  return bindings?.ip ?? "unknown";
 }
 
 // Counts the attempt against every key, so one key over its limit cannot hide

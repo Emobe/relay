@@ -145,7 +145,7 @@ Create the Key Value first, so the web service can use its URL.
 1. Settings, Environment Variables, add `API_ORIGIN` = the Render URL (no trailing slash), for Production and Preview. Next.js reads it at build time for the `/api/*` rewrite.
 2. Redeploy, or the variable has no effect: Deployments, the latest production deployment, the ⋯ menu, Redeploy. Until then `/api/*` answers 404 `DNS_HOSTNAME_RESOLVED_PRIVATE`, because the build fell back to `http://localhost:4000`.
 3. Settings, Git, Deploy Hooks: create one named `release` for branch `master`. Copy the URL. That is `VERCEL_DEPLOY_HOOK_URL`.
-4. Leave automatic Git deployments as they are. 3.4 decides whether to turn them off (ADR 0004 left the hook-only route unverified).
+4. Since 3.4, `apps/web/vercel.json` turns automatic Git deployments off (`git.deploymentEnabled: false`), so pushes and pull requests no longer deploy. The release workflow calls this hook once the new API serves. The same file sets the Bun runtime (`bunVersion: "1.4.x"`) and the function region (`fra1`).
 
 ## 7. GitHub production environment
 
