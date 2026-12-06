@@ -33,6 +33,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 3.1 Deployment: ADR 0004 Accepted.
 - 3.1a Hosted image and entry point.
 - 3.2 Host accounts, secrets and settings.
+- 3.3 Release workflow.
 
 ## Works
 
@@ -63,6 +64,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Test factories (`packages/db/src/testing`, export `@relay/db/testing`): `createOrg` (with its one dispatcher, returning org, member and user ids), `createUser`, `createMember`, `createDepot`, `createDriver`, `createVehicle`, `createShift`, `createJob` and `createJobEvent`, plus `onVan` for a job on a van. Each writes a row that passes every constraint, overrides win, and unique defaults (org slug, email, registration, job reference) are random so repeated calls never collide. A shift makes its own driver and van unless given them; a job defaults to an unassigned Standard AM job on `DAY`; an event defaults to the system creating the job. Better Auth's session, account and verification rows come only from the real routes, and invitation stays empty, so they have no factory. The fleet, jobs, members and seed write tests use them, and `factories.test.ts` covers them against the Compose Postgres. Owner checked.
 - Hosted image and entry point (`apps/api/src/server.ts`, `apps/api/src/hosted.ts`, `apps/api/src/seed-env.ts`, `apps/api/Dockerfile`), per ADR 0004: `startApi` is what `bun src/index.ts` runs (the API alone, beside the worker process locally and in Compose); `startHosted`, run by `bun src/hosted.ts`, adds the ping worker in the same process, with no heartbeat, and closes both on SIGTERM. `GET /health` returns `{ status: "ok", release }`, `RELEASE` defaulting to `dev` and baked into the API image from a build argument. The API image also carries apps/worker and packages/sim (source and `data/`), so one image runs the API, the hosted entry, the migrations and the seed. The seed loads only `DATABASE_URL` and `BETTER_AUTH_SECRET`. The worker's log and error listeners are `logPingWorker` in `apps/worker/src/ping.ts`, shared by both entries, and `@relay/worker` is a runtime dependency of `@relay/api`. CI tags every image with the commit SHA and passes `RELEASE` to the API build, still without pushing. Tests: `/health` names the release, the seed env names only its two variables, and against the Compose Postgres and Redis the API alone leaves a ping waiting while the hosted process completes it and closes its port. Checked from an image built with `RELEASE=abc123`: migrations and the seed ran from it, `bun src/hosted.ts` served `/health` with the release and completed the status page's ping with no worker container (no heartbeat, as intended), `docker stop` exited 0, and `bun run dev` shows `release: dev` with the heartbeat live. Owner approved.
 - Hosted (3.2), per ADR 0004: Neon Free, a free Render web service (`https://relay-api-6fqk.onrender.com`) running the API image `ghcr.io/emobe/relay-api:151ffaa6465f1d59efe2009b56a32ba8a67b8384` with Docker Command `bun src/hosted.ts` and health check `/ready`, a free Render Key Value, and Vercel Hobby (`https://relay-rose-chi.vercel.app`) with `API_ORIGIN` set. `turbo.json` declares `API_ORIGIN` on the build task, so Vercel's `turbo run build` gets it and a changed value is a cache miss. Checked on 2026-12-06 through the Vercel URL: `/api/health` 200 with the release, `/api/ready` 200 with database and redis up, a POST from another origin 403 `forbidden_origin`, a POST from the Vercel origin reaches the route (400 `invalid_request`), so Render's `WEB_ORIGIN` matches. The GHCR package is public. No migrations have run on Neon yet (3.3), so sign-in does not work hosted. Owner approved.
+- Release workflow (`.github/workflows/release.yml`, `apps/api/Dockerfile`), per ADR 0004 (M1): after CI succeeds for a push to master in this repo (`workflow_run`; pull requests and forks excluded), in the `production` environment with `concurrency: release` and no cancelling, it builds and pushes `ghcr.io/emobe/relay-api:<sha>` with `RELEASE` set, runs `bun src/migrate-cli.ts` from that image against `DATABASE_URL_DIRECT` (a failure stops the release before any deploy), calls `RELAY_DEPLOY_HOOK` with `imgURL` set to the new tag, then polls `API_URL` for up to 10 minutes until `/health` reports the SHA and `/ready` is `ready`. Secrets reach steps only through `env`. The API image carries the `org.opencontainers.image.source` label for `https://github.com/Emobe/relay`. No web deploy yet (3.4). Checked before merge: the Gate in an `oven/bun:1.4.5` container, actionlint 1.7.12 clean, the image name, `imgURL` encoding and wait loop against the live API (success and timeout), and the image's migrate step on an empty PostGIS twice (second run applies nothing). Owner approved before the first run (PR #25).
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -71,11 +73,11 @@ Nothing yet.
 
 ## Not tested
 
-Nothing yet.
+- The first Release run on GitHub. The owner approved 3.3 with PR #25 still open, so none of these had been seen: the GHCR push with `GITHUB_TOKEN` (the package was unlinked), the Neon migrations, the Render deploy by `imgURL`, `/api/health` reporting the merge SHA, and the demo button no longer answering 500 hosted (it did on 2026-12-06, because Neon had no tables). A second push to master should release again with no migrations to apply.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 3.3 on.
+Everything in docs/ROADMAP.md from 3.4 on.
 
 Routes: 11 of the 12 van routes in PRODUCT.md are not drawn yet. The owner will add them at the end, before 9.4.
 
@@ -157,7 +159,7 @@ Routes: 11 of the 12 van routes in PRODUCT.md are not drawn yet. The owner will 
 - Turborepo's strict env mode does not pass a shell `DATABASE_URL` to `dev` tasks, so `bun run dev` always uses `.env.example`'s URL. `bun --filter` with three `--filter` flags started only two of the dev scripts once.
 
 - The GitHub `production` environment holds five secrets: `API_URL`, `BETTER_AUTH_SECRET`, `DATABASE_URL_DIRECT`, `RELAY_DEPLOY_HOOK` and `VERCEL_DEPLOY_HOOK`, and no variables. ADR 0004 names them `RENDER_DEPLOY_HOOK_URL` and `VERCEL_DEPLOY_HOOK_URL`, with `API_URL` as a variable. The owner keeps the names as set (2026-12-06), so 3.3 and 3.6 use them.
-- The GHCR package `relay-api` was first pushed by hand from the owner's machine and is not linked to `Emobe/relay`, so the release workflow's `GITHUB_TOKEN` may be refused when it pushes. 3.3 adds the `org.opencontainers.image.source` label and checks the first push; linking it in the package settings is the fallback.
+- The GHCR package `relay-api` was first pushed by hand from the owner's machine and is not linked to `Emobe/relay`, so the release workflow's `GITHUB_TOKEN` may be refused when it pushes. 3.3 added the `org.opencontainers.image.source` label; if the first release push is refused, the owner adds `Emobe/relay` with Write under the package's Manage Actions access and re-runs the job.
 - Turborepo's strict env mode passes a task only the variables its `env` lists. Any variable a build needs on Vercel (or CI) must be declared on the task in `turbo.json`, or it is dropped and left out of the cache key.
 - Vercel's per-deployment URLs (`relay-<hash>-emobe.vercel.app`) and `relay-emobe.vercel.app` are behind Vercel Authentication; the production domain is public.
 - Not reported for 3.2: whether any host asked for a card, the regions Neon, Render and Vercel gave, the Neon Postgres and PostGIS versions and the Key Value's Valkey version. ADR 0004 asked for them; they stay unverified.
