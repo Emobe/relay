@@ -1,18 +1,16 @@
 # Next
 
 State: ready
-Item: 3.3 Release workflow: build and push images, run migrations, deploy the API, wait for readiness.
+Item: 3.4 Deploy the web app with the rewrite pointing at the hosted API. Confirm sign-in works on the live URL.
 Branch: none
 Stacking: off
 
 ## Where to resume
 
-1. 3.2 is approved and merged (PR #23). This record of it is on `step/3.2-record`; the owner merges it before 3.3.
-2. 3.3 adds `.github/workflows/release.yml` per ADR 0004 (Release): on a push to master after CI passes, `concurrency: release`, build and push `ghcr.io/emobe/relay-api:<sha>` with `packages: write`, run `bun src/migrate-cli.ts` in packages/db from that image against `DATABASE_URL_DIRECT`, call the Render deploy hook with `imgURL`, then poll `API_URL` until `/health` reports the new release and `/ready` is ok (10 minutes at most).
-3. Use the secret names as set in the `production` environment: `API_URL` (a secret, not a variable), `RELAY_DEPLOY_HOOK` for Render and `VERCEL_DEPLOY_HOOK` for Vercel (STATUS.md Findings).
-4. The GHCR package is not linked to the repo. Add the `org.opencontainers.image.source` label and check the first push from Actions succeeds; if it is refused, the owner links the package to `Emobe/relay` with Write access.
-5. Hosted URLs: API `https://relay-api-6fqk.onrender.com`, web `https://relay-rose-chi.vercel.app`. The web deploy step and sign-in on the live URL are 3.4.
-6. Locally, port 5432 is held by a native Postgres and the `relay_pgdata` volume will not start under PG 18 (STATUS.md Findings). The 3.2 Gate ran in an `oven/bun:1.4.5` container with a throwaway PostGIS on the Compose network.
-7. ADR 0001 still reads plain Accepted; marking it superseded in part (the Redis host) is the owner's edit.
-8. The other 11 routes are yours to draw at the end, before 9.4, in `packages/sim/data/routes.geojson`.
-9. Optional, carried over: add a README line under Checks saying CI runs the Gate and the image builds on every PR.
+1. 3.3 is approved and recorded on its own PR (#25), before its first run. Merge it first, then check the first Release run (STATUS.md Not tested): GHCR push, migrations on Neon, Render deploy of the merge SHA, `/api/health` showing it, and the demo button no longer answering 500 hosted.
+2. If the GHCR push is refused, add `Emobe/relay` with Write under the `relay-api` package's Manage Actions access and re-run the Release job.
+3. 3.4 per ADR 0004: Vercel builds with Bun (`bunVersion: "1.4.x"`, `bun run --bun next build`), functions in `fra1`, `API_ORIGIN` at build time (already declared in `turbo.json`).
+4. ADR 0004 adds the web deploy to the end of `release.yml` through `VERCEL_DEPLOY_HOOK`, only if 3.4 confirms a deploy hook still deploys with automatic Git deploys off; otherwise Vercel's Git integration stays, and web changes must work with the previous API.
+5. 3.4 also picks the forwarded-for header the hosted chain (Vercel then Render) sets, so the per-IP rate limit cannot be dodged (STATUS.md Findings).
+6. Hosted URLs: API `https://relay-api-6fqk.onrender.com`, web `https://relay-rose-chi.vercel.app`. Locally, run the Gate in an `oven/bun:1.4.5` container (port 5432 and Windows path findings in STATUS.md).
+7. Carried over: ADR 0001's superseded-in-part note is the owner's edit; the other 11 routes are the owner's, before 9.4; optional README line that CI runs the Gate and builds the images on every PR.
