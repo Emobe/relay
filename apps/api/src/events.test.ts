@@ -8,7 +8,7 @@ import type { Check } from "./checks.ts";
 import { KEEP_ALIVE_MS } from "./events.ts";
 import type { Pings } from "./pings.ts";
 import { createRealtime, type Listener, type Realtime } from "./realtime.ts";
-import { signedIn, signedOut, WEB_ORIGIN } from "./testing.ts";
+import { signedIn, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const checks = { database: up, redis: up };
@@ -44,6 +44,7 @@ async function open(realtime: Realtime) {
     accounts: signedIn,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
+    release: RELEASE,
   }).request("/events");
   if (res.body === null) throw new Error("no body");
   return { res, reader: res.body.pipeThrough(new TextDecoderStream()).getReader() };
@@ -76,6 +77,7 @@ describe("GET /events", () => {
       accounts: signedOut,
       db: testDb.db,
       webOrigin: WEB_ORIGIN,
+      release: RELEASE,
     });
     const res = await app.request("/events");
     expect(res.status).toBe(401);

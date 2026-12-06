@@ -27,11 +27,18 @@ export interface Services {
   db: Database;
   // The browser's origin: the only one allowed to send unsafe requests.
   webOrigin: string;
+  // The commit this build came from, reported on /health.
+  release: string;
 }
 
 const CheckStatus = z.enum(["up", "down"]);
 
-const HealthResponse = z.object({ status: z.literal("ok") }).openapi("Health");
+const HealthResponse = z
+  .object({
+    status: z.literal("ok"),
+    release: z.string().openapi({ description: 'The commit this build came from, or "dev"' }),
+  })
+  .openapi("Health");
 
 const ReadyResponse = z
   .object({
@@ -118,7 +125,7 @@ const healthRoute = createRoute({
   path: "/health",
   tags: ["System"],
   summary: "Liveness",
-  description: "The process is up. Touches no dependency.",
+  description: "The process is up, and which release it runs. Touches no dependency.",
   responses: {
     200: {
       content: { "application/json": { schema: HealthResponse } },
@@ -170,7 +177,7 @@ function invalidRequest(result: { success: boolean; error?: z.ZodError }) {
   return { status: "invalid_request" as const, fields };
 }
 
-export function createApp({ checks, pings, realtime, accounts, db, webOrigin }: Services) {
+export function createApp({ checks, pings, realtime, accounts, db, webOrigin, release }: Services) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       const body = invalidRequest(result);
@@ -181,7 +188,7 @@ export function createApp({ checks, pings, realtime, accounts, db, webOrigin }: 
   app.use(requireWebOrigin(webOrigin));
   app.openAPIRegistry.registerComponent("securitySchemes", "session", securitySchemes.session);
 
-  app.openapi(healthRoute, (c) => c.json({ status: "ok" as const }, 200));
+  app.openapi(healthRoute, (c) => c.json({ status: "ok" as const, release }, 200));
 
   app.openapi(readyRoute, async (c) => {
     const [database, redis] = await Promise.all([

@@ -16,6 +16,7 @@
     "@relay/db": "workspace:*",
     "@relay/shared": "workspace:*",
     "@relay/sim": "workspace:*",
+    "@relay/worker": "workspace:*",
     "@scalar/hono-api-reference": "0.12.27",
     "better-auth": "1.7.29",
     "bullmq": "6.7.10",
@@ -24,7 +25,6 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@relay/config": "workspace:*",
-    "@relay/worker": "workspace:*"
+    "@relay/config": "workspace:*"
   }
 }
