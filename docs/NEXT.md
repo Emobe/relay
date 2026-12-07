@@ -1,16 +1,16 @@
 # Next
 
 State: ready
-Item: 3.5 "Waking up the demo server" screen while the API cold starts.
+Item: 3.6 Nightly workflow reseeding the demo org with today's date.
 Branch: none
 Stacking: off
 
 ## Where to resume
 
-1. 3.4 is approved and recorded on its own PR (#26). Merge it first, then check its Release run ends with "Deploy the web app" and Vercel builds master (STATUS.md Not tested).
-2. Check Render's Events tab for the `relay-api` service: after the first release reported 5007ee3, Render served 151ffaa again (STATUS.md Not tested). If Render goes back to the service's configured image on restart, the release needs another way to set it, which is a 3.3 fix before 3.5 relies on the hosted API.
-3. 3.5 per ADR 0004 (Cold starts): before a signed-in screen, the client calls `/api/health` with a 5 s timeout; while it fails, times out or answers something other than our JSON (Render's loading page), show "Waking up the demo server" and retry every 3 s for up to 2 minutes, then offer a retry. Nothing keeps the API awake.
-4. Vercel waits up to 120 s for the first byte from the rewrite target; what Render returns to a proxied request during spin-up is still unmeasured, so 3.5 treats any non-JSON answer as waking.
-5. `AuthGate` (`apps/web/components/auth-gate.tsx`) already shows "Cannot reach the API" and retries `/api/me` every 5 s; 3.5 builds on it rather than adding a second check.
+1. 3.5 is approved and recorded on its own branch (`step/3.5-wake-screen`). Merge it, then after its release let Render sleep for 15+ minutes and open the live URL to time the waking screen (STATUS.md Not tested).
+2. Still open from 3.3 and 3.4: whether Render keeps the image a release deploys (Render's Events tab for `relay-api`), and whether the release's "Deploy the web app" step builds master on Vercel (STATUS.md Not tested). 3.6 reseeds from the released image, so it relies on the first.
+3. 3.6 per ADR 0004 (N1): `.github/workflows/nightly.yml` on a schedule at about 03:17 Europe/London runs the seed with `docker run` from the last released API image against `DATABASE_URL_DIRECT`, with `BETTER_AUTH_SECRET`, then `VACUUM ANALYZE` on the reseeded tables. Runnable by hand too (rotating the secret needs it).
+4. The seed already loads only `DATABASE_URL` and `BETTER_AUTH_SECRET` (3.1a). ADR 0004 says that when the demo account exists with another password, the reset deletes the demo organisation and its user and seeds again instead of failing; that is not built yet.
+5. GitHub secret names are the owner's (`RELAY_DEPLOY_HOOK`, `VERCEL_DEPLOY_HOOK`, `API_URL` as a secret), not ADR 0004's (STATUS.md Findings).
 6. Hosted URLs: API `https://relay-api-6fqk.onrender.com`, web `https://relay-rose-chi.vercel.app`. Locally, run the Gate in an `oven/bun:1.4.5` container (port 5432 and Windows path findings in STATUS.md).
 7. Carried over: ADR 0001's superseded-in-part note is the owner's edit; the other 11 routes are the owner's, before 9.4; optional README line that CI runs the Gate and builds the images on every PR.
