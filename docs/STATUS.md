@@ -35,6 +35,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - 3.2 Host accounts, secrets and settings.
 - 3.3 Release workflow.
 - 3.4 Web deploy.
+- 3.5 "Waking up the demo server" screen.
 
 ## Works
 
@@ -67,6 +68,7 @@ Facts only. /audit rewrites this file; /step adds to Done after the owner approv
 - Hosted (3.2), per ADR 0004: Neon Free, a free Render web service (`https://relay-api-6fqk.onrender.com`) running the API image `ghcr.io/emobe/relay-api:151ffaa6465f1d59efe2009b56a32ba8a67b8384` with Docker Command `bun src/hosted.ts` and health check `/ready`, a free Render Key Value, and Vercel Hobby (`https://relay-rose-chi.vercel.app`) with `API_ORIGIN` set. `turbo.json` declares `API_ORIGIN` on the build task, so Vercel's `turbo run build` gets it and a changed value is a cache miss. Checked on 2026-12-06 through the Vercel URL: `/api/health` 200 with the release, `/api/ready` 200 with database and redis up, a POST from another origin 403 `forbidden_origin`, a POST from the Vercel origin reaches the route (400 `invalid_request`), so Render's `WEB_ORIGIN` matches. The GHCR package is public. No migrations have run on Neon yet (3.3), so sign-in does not work hosted. Owner approved.
 - Release workflow (`.github/workflows/release.yml`, `apps/api/Dockerfile`), per ADR 0004 (M1): after CI succeeds for a push to master in this repo (`workflow_run`; pull requests and forks excluded), in the `production` environment with `concurrency: release` and no cancelling, it builds and pushes `ghcr.io/emobe/relay-api:<sha>` with `RELEASE` set, runs `bun src/migrate-cli.ts` from that image against `DATABASE_URL_DIRECT` (a failure stops the release before any deploy), calls `RELAY_DEPLOY_HOOK` with `imgURL` set to the new tag, then polls `API_URL` for up to 10 minutes until `/health` reports the SHA and `/ready` is `ready`. Secrets reach steps only through `env`. The API image carries the `org.opencontainers.image.source` label for `https://github.com/Emobe/relay`. No web deploy yet (3.4). Checked before merge: the Gate in an `oven/bun:1.4.5` container, actionlint 1.7.12 clean, the image name, `imgURL` encoding and wait loop against the live API (success and timeout), and the image's migrate step on an empty PostGIS twice (second run applies nothing). Owner approved before the first run (PR #25).
 - Web deploy (`apps/web/vercel.json`, `.github/workflows/release.yml`, `apps/api/src/client-ip.ts`), per ADR 0004: Vercel runs the web app's functions on Bun (`bunVersion: "1.4.x"`) in `fra1`, with automatic Git deployments off (`git.deploymentEnabled: false`), so pushes and pull requests no longer deploy. The release workflow's last step calls `VERCEL_DEPLOY_HOOK` once the API reports the new release on `/health` and `/ready` is ok, so the web app never goes out ahead of its API; the job does not wait for Vercel's build. The per-IP rate limits (sign-in, sign-up, demo) key on the first `X-Forwarded-For` entry, the visitor's address as Vercel writes it, falling back to the socket address; unit tests cover one entry, a chain, spaces, an empty or missing header and no address. Checked before merge: the Gate in an `oven/bun:1.4.5` container, and the owner ran the Verify list (local sign-in, 429 on the 21st sign-in, demo button; hosted: no branch preview, a branch deploy hook deploying on Bun in `fra1`, sign-up, sign-in, demo and `/status` on the live URL, the spoofed-header 429). Owner approved (PR #26).
+- Cold start screen (`apps/web/lib/wake.ts`, `apps/web/components/wake-gate.tsx`), per ADR 0004 (Cold starts): `WakeGate` wraps the signed-in layout, `/sign-in` and `/sign-up`, so `/api/me` and the demo button wait for the API. It asks `/api/health` with a 5 s timeout and counts the API awake only on a 2xx with the Health body; HTML (Render's loading page, the rewrite's error page), an error status, other JSON, a network error or a timeout mean waking. A quiet "Connecting…" shows first; after a failed check, or a first check slower than 1 s, "Waking up the demo server" with a seconds counter, retrying every 3 s; after 2 minutes "The demo server did not wake up" with "Try again", which starts a new window. Once awake the answer is cached for the browser session, and AuthGate's "Cannot reach the API" banner still covers the API going away later. While the API process is down locally, the waking screen replaces the status page; with the API up and Postgres down, the app opens and Status shows it. Bun tests cover each probe outcome. Checked before merge: the Gate in an `oven/bun:1.4.5` container. Owner approved.
 - Seven workspaces per ADR 0001: apps/web, apps/api, apps/worker, packages/shared, packages/db, packages/sim, packages/config.
 
 ## Broken
@@ -77,10 +79,11 @@ Nothing yet.
 
 - Whether Render keeps the image a release deploys. The first Release run (5007ee3, 2026-12-06 22:54) pushed to GHCR, applied the migrations on Neon, and saw `/health` report 5007ee3 at 22:56; at 23:15 both the Render URL and `/api/health` on Vercel reported 151ffaa, the image the service was created with. The cause is not known; Render's Events tab for the service should show it.
 - The first release with the web deploy step (PR #26's merge): the hook call and Vercel building master.
+- The cold start on the hosted demo: how long Render takes to wake behind Vercel's rewrite, and what the proxied request returns meanwhile. 3.5's waking screen is the way to measure it.
 
 ## Missing
 
-Everything in docs/ROADMAP.md from 3.5 on.
+Everything in docs/ROADMAP.md from 3.6 on.
 
 Routes: 11 of the 12 van routes in PRODUCT.md are not drawn yet. The owner will add them at the end, before 9.4.
 
