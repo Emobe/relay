@@ -1,18 +1,16 @@
 import type { FailureReason, JobService, JobStatus } from "@relay/shared/jobs";
+import { fakeAddress, fakePeople, fakePerson, fakeSignature } from "@relay/sim/fake";
+import { createRandom, type Random, SEED } from "@relay/sim/random";
 import { offsetBy, pointAlong, type Route } from "@relay/sim/routes";
 import type { LngLat } from "../schema/columns.ts";
-import { fakeAddress, fakePeople, fakePerson, fakeSignature } from "./fake.ts";
 import { buildHistory, type PlannedEvent, type Step } from "./history.ts";
 import { addDays, leedsMidnight, minutesAfter } from "./leeds-time.ts";
-import { createRandom, type Random } from "./random.ts";
 
 // Everything the seed writes for one organisation, worked out from the day,
 // a fixed seed and the routes alone (PRODUCT.md, How the simulation works). No
 // database, no clock: the same input always gives the same plan. Ids and
 // tracking tokens are not part of it; the database makes those.
 
-// Public on purpose: it only makes fake data reproducible.
-export const SEED = "northline-couriers";
 export const HISTORY_DAYS = 90;
 export const VAN_COUNT = 12;
 

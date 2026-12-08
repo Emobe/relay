@@ -1,6 +1,10 @@
-// A seeded random number generator, so the seed writes the same data every
-// time (invariant 5). Not for anything secret: tracking tokens and ids come
-// from crypto instead.
+// A seeded random number generator, so the seed and the simulation give the
+// same data every time (invariant 5). Not for anything secret: tracking tokens
+// and ids come from crypto instead.
+
+// The fixed seed every stream starts from. Public on purpose: it only makes
+// fake data reproducible.
+export const SEED = "northline-couriers";
 
 export interface Random {
   // A number in [0, 1).
