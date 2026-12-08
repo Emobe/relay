@@ -1,6 +1,7 @@
 import { type JobAction, type JobStatus, transition } from "@relay/shared/jobs";
 import { NOMINAL_STOP_MINUTES, type Outcome, stopDraw } from "./outcome.ts";
 import { createRandom, SEED } from "./random.ts";
+import type { LngLat } from "./routes.ts";
 
 // A van's day, worked out from its shift, its stops and the fixed seed alone
 // (ADR 0005, The model). No database and no clock: the stored stop times are
@@ -11,6 +12,8 @@ import { createRandom, SEED } from "./random.ts";
 const MINUTE = 60_000;
 // Loading at the depot, where every job is picked up.
 export const LOADING_MINUTES = 45;
+// The drive back to the depot after the last stop, at the van's pace.
+export const RETURN_MINUTES = 30;
 // About one van-day in six runs slow, its legs taking longer.
 export const SLOW_VAN_RATE = 1 / 6;
 export const SLOW_PACE = { min: 1.25, max: 1.5 };
@@ -25,6 +28,7 @@ export interface VanShift {
 export interface PlannedStop {
   reference: string;
   customerName: string;
+  location: LngLat;
   scheduledAt: Date;
   assignedAt: Date;
 }
@@ -37,7 +41,10 @@ export interface Move {
 
 export interface StopTimeline {
   reference: string;
+  location: LngLat;
   plannedAt: Date;
+  // When the van leaves the previous stop (or the depot) for this one.
+  setsOffAt: Date;
   arrivesAt: Date;
   departsAt: Date;
   longStop: boolean;
@@ -50,6 +57,9 @@ export interface VanDay {
   // How long the van's legs take against the plan: 1 on time, more when slow.
   pace: number;
   stops: StopTimeline[];
+  // When the van is back at the depot after its last stop. A van with no
+  // stops never leaves, so this is when it finished loading.
+  returnsAt: Date;
 }
 
 export interface StopState extends StopTimeline {
@@ -100,7 +110,9 @@ export function vanDay(shift: VanShift, stops: readonly PlannedStop[], seed = SE
         : { type: "deliver" };
     return {
       reference: stop.reference,
+      location: stop.location,
       plannedAt: stop.scheduledAt,
+      setsOffAt: new Date(setOffAt),
       arrivesAt: new Date(arrivesAt),
       departsAt: new Date(departsAt),
       longStop: draw.longStop,
@@ -113,7 +125,9 @@ export function vanDay(shift: VanShift, stops: readonly PlannedStop[], seed = SE
     };
   });
 
-  return { pace, stops: timeline };
+  const returnsAt =
+    timeline.length === 0 ? loadedAt : Math.round(departure + RETURN_MINUTES * MINUTE * pace);
+  return { pace, stops: timeline, returnsAt: new Date(returnsAt) };
 }
 
 // Each stop as it should be by the given time. Every due move goes through the

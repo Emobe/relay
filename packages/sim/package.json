@@ -5,6 +5,7 @@
   "exports": {
     "./fake": "./src/fake.ts",
     "./outcome": "./src/outcome.ts",
+    "./position": "./src/position.ts",
     "./random": "./src/random.ts",
     "./routes": "./src/routes.ts",
     "./van-day": "./src/van-day.ts"

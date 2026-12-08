@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { LONG_STOP_MINUTES, NOMINAL_STOP_MINUTES, stopDraw } from "./outcome.ts";
 import { SEED } from "./random.ts";
+import { registration } from "./test-cases.ts";
 import {
   LOADING_MINUTES,
   type PlannedStop,
+  RETURN_MINUTES,
   SLOW_PACE,
   stateAt,
   vanDay,
@@ -18,14 +20,8 @@ const LOADED = new Date(START.getTime() + LOADING_MINUTES * MINUTE);
 const at = (minutes: number) => new Date(START.getTime() + minutes * MINUTE);
 const lateBy = (actual: Date, planned: Date) => (actual.getTime() - planned.getTime()) / MINUTE;
 
-// Registrations and references picked by what the seed makes of them, so the
-// tests name the case they need rather than a magic value.
-function registration(isSlow: boolean): string {
-  for (let index = 0; ; index += 1) {
-    const candidate = `VAN-${String(index)}`;
-    if (vanPace(SEED, candidate, DAY) > 1 === isSlow) return candidate;
-  }
-}
+// References picked by what the seed makes of them, so the tests name the case
+// they need rather than a magic value.
 function references(count: number, isLong: (reference: string) => boolean): string[] {
   const found: string[] = [];
   for (let index = 0; found.length < count; index += 1) {
@@ -38,14 +34,15 @@ const isLongStop = (reference: string) => stopDraw(SEED, reference, "Dana Lumb")
 const nominal = (count: number) => references(count, (reference) => !isLongStop(reference));
 const [LONG] = references(1, isLongStop);
 
-const onTime: VanShift = { registration: registration(false), day: DAY, startsAt: START };
-const slow: VanShift = { registration: registration(true), day: DAY, startsAt: START };
+const onTime: VanShift = { registration: registration(false, DAY), day: DAY, startsAt: START };
+const slow: VanShift = { registration: registration(true, DAY), day: DAY, startsAt: START };
 
 // Stops at these minutes after the shift start, assigned the evening before.
 function stopsAt(minutes: readonly number[], refs = nominal(minutes.length)): PlannedStop[] {
   return minutes.map((minute, index) => ({
     reference: refs[index] ?? `missing-${String(index)}`,
     customerName: "Dana Lumb",
+    location: [-1.55, 53.8],
     scheduledAt: at(minute),
     assignedAt: at(-600),
   }));
@@ -128,6 +125,22 @@ describe("vanDay", () => {
       [last.outcome.type, at(300 + NOMINAL_STOP_MINUTES)],
     ]);
     expect(last.arrivesAt).toEqual(at(300));
+  });
+
+  test("each stop sets off when its start of delivery is due", () => {
+    for (const stop of vanDay(slow, stopsAt(tight)).stops) {
+      expect(stop.moves[1]?.at).toEqual(stop.setsOffAt);
+      expect(stop.setsOffAt.getTime()).toBeLessThan(stop.arrivesAt.getTime());
+    }
+  });
+
+  test("the van drives back after its last stop, at its pace", () => {
+    for (const shift of [onTime, slow]) {
+      const { pace, stops, returnsAt } = vanDay(shift, stopsAt(tight));
+      const lastDeparture = stops.at(-1)?.departsAt ?? START;
+      expect(lateBy(returnsAt, lastDeparture)).toBeCloseTo(RETURN_MINUTES * pace, 3);
+    }
+    expect(vanDay(onTime, []).returnsAt).toEqual(LOADED);
   });
 
   test("about one van-day in six runs slow", () => {
