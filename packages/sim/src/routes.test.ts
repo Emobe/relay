@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import {
+  alongRoute,
+  bearing,
+  distanceAlong,
   loadRoutes,
   metresBetween,
   offsetBy,
   parseRoutes,
   pointAlong,
   type Route,
+  routeLength,
 } from "./routes.ts";
 
 // Two legs along the equator-ish line at Leeds' latitude: 0 to 1 km east, then
@@ -30,6 +34,55 @@ describe("pointAlong", () => {
   test("clamps fractions outside 0 to 1", () => {
     expect(pointAlong(route, -1)).toEqual(start);
     expect(pointAlong(route, 2)).toEqual(north);
+  });
+});
+
+describe("bearing", () => {
+  test("is degrees clockwise from north", () => {
+    expect(bearing(start, offsetBy(start, 0, 100))).toBeCloseTo(0, 3);
+    expect(bearing(start, offsetBy(start, 100, 0))).toBeCloseTo(90, 3);
+    expect(bearing(start, offsetBy(start, 0, -100))).toBeCloseTo(180, 3);
+    expect(bearing(start, offsetBy(start, -100, 0))).toBeCloseTo(270, 3);
+    expect(bearing(start, offsetBy(start, -100, 100))).toBeCloseTo(315, 1);
+  });
+});
+
+describe("alongRoute", () => {
+  test("gives the point and the route's bearing that far along", () => {
+    expect(routeLength(route)).toBeCloseTo(2000, 0);
+    const onEast = alongRoute(route, 300);
+    expect(metresBetween(onEast.point, offsetBy(start, 300, 0))).toBeLessThan(1);
+    expect(onEast.heading).toBeCloseTo(90, 3);
+    const onNorth = alongRoute(route, 1500);
+    expect(metresBetween(onNorth.point, offsetBy(east, 0, 500))).toBeLessThan(1);
+    expect(onNorth.heading).toBeCloseTo(0, 3);
+  });
+
+  test("clamps to the ends", () => {
+    expect(alongRoute(route, -10)).toEqual({ point: start, heading: alongRoute(route, 0).heading });
+    expect(alongRoute(route, 5000).point).toEqual(north);
+  });
+
+  test("pointAlong is alongRoute by fraction", () => {
+    expect(pointAlong(route, 0.3)).toEqual(alongRoute(route, 0.3 * routeLength(route)).point);
+  });
+});
+
+describe("distanceAlong", () => {
+  test("finds the nearest point on the route, off it or on it", () => {
+    expect(distanceAlong(route, start)).toBeCloseTo(0, 3);
+    expect(distanceAlong(route, offsetBy(start, 300, 50))).toBeCloseTo(300, 0);
+    expect(distanceAlong(route, offsetBy(east, 40, 500))).toBeCloseTo(1500, 0);
+    expect(distanceAlong(route, offsetBy(north, 0, 300))).toBeCloseTo(2000, 0);
+    expect(distanceAlong(route, offsetBy(start, -200, 0))).toBeCloseTo(0, 3);
+  });
+
+  test("is the inverse of alongRoute on the saved route", async () => {
+    const [saved] = await loadRoutes();
+    if (saved === undefined) throw new Error("no saved route");
+    for (let metres = 0; metres <= routeLength(saved); metres += 97) {
+      expect(distanceAlong(saved, alongRoute(saved, metres).point)).toBeCloseTo(metres, 0);
+    }
   });
 });
 
