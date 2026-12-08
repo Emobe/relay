@@ -3,7 +3,11 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./routes": "./src/routes.ts"
+    "./fake": "./src/fake.ts",
+    "./outcome": "./src/outcome.ts",
+    "./random": "./src/random.ts",
+    "./routes": "./src/routes.ts",
+    "./van-day": "./src/van-day.ts"
   },
   "scripts": {
     "lint": "bun --bun eslint .",
@@ -11,6 +15,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@relay/shared": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {

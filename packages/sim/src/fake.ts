@@ -1,7 +1,8 @@
-import type { LngLat } from "../schema/columns.ts";
 import type { Random } from "./random.ts";
+import type { LngLat } from "./routes.ts";
 
-// Made-up people and places for the seed (invariant 10). The street names are
+// Made-up people and places, for the seed and the simulation's proof of
+// delivery (invariant 10). The street names are
 // invented words, not Leeds streets. Postcode districts are real LS districts
 // so addresses look local; the unit after them is random.
 
