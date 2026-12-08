@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import type { Database } from "../client.ts";
+import type { Database, Db } from "../client.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
 import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
 import type { SeedPlan } from "./plan.ts";
@@ -114,4 +114,14 @@ export async function databaseBytes(db: Database): Promise<number> {
     sql`select pg_database_size(current_database()) as bytes`,
   );
   return Number(row?.bytes ?? 0);
+}
+
+// VACUUM ANALYZE on the tables a reseed rewrites, so the rows it deleted are
+// reused by the next one instead of piling up against the free plan's 1 GB,
+// and the planner sees the new rows (ADR 0004). VACUUM cannot run inside a
+// transaction, so this takes the database, not a transaction.
+export async function vacuumSeed(db: Db): Promise<void> {
+  await db.execute(
+    sql`vacuum analyze ${depot}, ${driver}, ${vehicle}, ${shift}, ${job}, ${jobEvent}`,
+  );
 }

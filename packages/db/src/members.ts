@@ -78,3 +78,22 @@ export async function undoSignUp(
     await tx.delete(user).where(eq(user.id, userId));
   });
 }
+
+// Deletes the user with this email and the organisation they belong to, in
+// one transaction: the organisation first, which removes its members, fleet,
+// jobs and job events (all cascade), so no event still names the user; then
+// the user with their sessions and accounts. The nightly reset uses it when
+// the demo account's password no longer matches the secret (ADR 0004). An
+// unknown email deletes nothing.
+export async function deleteUserAndOrganisation(db: Database, email: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const users = await tx.select({ id: user.id }).from(user).where(eq(user.email, email));
+    const found = users[0];
+    if (found === undefined) return;
+    const membership = await findMembership(tx, found.id);
+    if (membership !== undefined) {
+      await tx.delete(organization).where(eq(organization.id, membership.orgId));
+    }
+    await tx.delete(user).where(eq(user.id, found.id));
+  });
+}

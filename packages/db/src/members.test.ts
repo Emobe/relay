@@ -1,9 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { MEMBER_ROLE } from "@relay/shared/auth";
 import { eq } from "drizzle-orm";
-import { findMember, findMembership, listMembers } from "./members.ts";
-import { member } from "./schema/index.ts";
-import { createMember, createOrg, withRollback } from "./testing/index.ts";
+import { deleteUserAndOrganisation, findMember, findMembership, listMembers } from "./members.ts";
+import { inOrg } from "./org-scope.ts";
+import { job, jobEvent, member, organization, session, user } from "./schema/index.ts";
+import {
+  createJob,
+  createJobEvent,
+  createMember,
+  createOrg,
+  createShift,
+  onVan,
+  type Tx,
+  withRollback,
+} from "./testing/index.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait).
 
@@ -66,6 +76,69 @@ describe("the one role", () => {
           (error: unknown) => error,
         );
       expect(refused).toBeInstanceOf(Error);
+    });
+  });
+});
+
+describe("deleteUserAndOrganisation", () => {
+  const emailOf = async (tx: Tx, userId: string) => {
+    const [row] = await tx.select({ email: user.email }).from(user).where(eq(user.id, userId));
+    if (row === undefined) throw new Error("no such user");
+    return row.email;
+  };
+
+  test("removes the user, their sessions, organisation, fleet, jobs and events, and nothing else", async () => {
+    await withRollback(async (tx) => {
+      const demo = await createOrg(tx, { name: "Demo" });
+      const other = await createOrg(tx, { name: "Other" });
+      await tx.insert(session).values({
+        token: crypto.randomUUID(),
+        userId: demo.userId,
+        expiresAt: new Date(Date.now() + 60_000),
+      });
+      // An event the user made as dispatcher, which on its own would stop the
+      // user being deleted (job_event_actor_fk).
+      const { driverId } = await createShift(tx, { orgId: demo.orgId });
+      const assigned = await createJob(tx, { orgId: demo.orgId, ...onVan(driverId) });
+      await createJobEvent(tx, {
+        orgId: demo.orgId,
+        jobId: assigned.id,
+        type: "assign",
+        actor: "dispatcher",
+        actorUserId: demo.userId,
+      });
+      const otherJob = await createJob(tx, { orgId: other.orgId });
+      await createJobEvent(tx, { orgId: other.orgId, jobId: otherJob.id });
+
+      await deleteUserAndOrganisation(tx, await emailOf(tx, demo.userId));
+
+      expect(await tx.select().from(user).where(eq(user.id, demo.userId))).toEqual([]);
+      expect(await tx.select().from(session).where(eq(session.userId, demo.userId))).toEqual([]);
+      expect(await tx.select().from(organization).where(eq(organization.id, demo.orgId))).toEqual(
+        [],
+      );
+      expect(await tx.select().from(job).where(inOrg(job.orgId, demo.orgId))).toEqual([]);
+      expect(await tx.select().from(jobEvent).where(inOrg(jobEvent.orgId, demo.orgId))).toEqual([]);
+
+      expect(await findMembership(tx, other.userId)).toEqual({
+        orgId: other.orgId,
+        organisationName: "Other",
+      });
+      expect(await tx.select().from(job).where(inOrg(job.orgId, other.orgId))).toHaveLength(1);
+      expect(
+        await tx.select().from(jobEvent).where(inOrg(jobEvent.orgId, other.orgId)),
+      ).toHaveLength(1);
+    });
+  });
+
+  test("an unknown email deletes nothing", async () => {
+    await withRollback(async (tx) => {
+      const alpha = await createOrg(tx, { name: "Alpha" });
+      await deleteUserAndOrganisation(tx, `${crypto.randomUUID()}@example.test`);
+      expect(await findMembership(tx, alpha.userId)).toEqual({
+        orgId: alpha.orgId,
+        organisationName: "Alpha",
+      });
     });
   });
 });
