@@ -75,6 +75,7 @@ Every layer runs and is connected, doing one trivial thing each. No domain code.
 - 4.4 Apply the simulation: advance an org to a given time, every change through the state machine with "system" as the actor and an event in the same transaction. Running it twice for the same time changes nothing. Integration tested.
 - 4.5 Hosted catch-up: the API advances the org to now on request, at most once every 30 seconds, guarded against two requests at once.
 - 4.6 Local runner: the worker advances the simulation every few seconds, at the configured speed, and publishes changes over the realtime channel.
+- 4.7 (pending ADR 0005) Seed from the core: past days' outcomes, times, failure reasons and proof come from the simulation core; today and tomorrow are seeded and left assigned; the seed writes the org's simulation clock at speed 1. Tests.
 
 ## Phase 5: Jobs and dispatch
 
