@@ -91,6 +91,11 @@ jobs:
           wait_for /health .release "$RELEASE"
           wait_for /ready .status ready
 
+      # The nightly reset runs the seed from the image the API serves. Adds
+      # the tag to the pushed image without rebuilding it.
+      - name: Tag the image as released
+        run: docker buildx imagetools create --tag "${IMAGE%:*}:released" "$IMAGE"
+
       # Last, so the web app never goes out ahead of the API it calls.
       # apps/web/vercel.json turns Vercel's own Git deploys off; the hook
       # builds master's latest commit. Vercel shows the build, not this job.

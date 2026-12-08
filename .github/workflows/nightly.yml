@@ -1,0 +1,40 @@
+# Nightly demo reset (ADR 0004, N1): reseed the demo organisation with
+# today's Leeds date from the image the last release served, straight into
+# Neon, so the sleeping API is not woken. The seed vacuums what it rewrote.
+# Run it by hand after rotating BETTER_AUTH_SECRET. Free on a public repo
+# (invariant 1); secrets come from the production environment only
+# (invariant 9). GitHub turns the schedule off after 60 days without
+# repository activity; re-enable it from the Actions tab.
+name: Nightly
+
+on:
+  schedule:
+    # Off the hour, when GitHub's scheduler is least loaded.
+    - cron: "17 3 * * *"
+      timezone: "Europe/London"
+  workflow_dispatch:
+
+permissions: {}
+
+# Its own group: sharing "release" would let a queued reset cancel a queued
+# release.
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      # The release workflow tags each image "released" once the API serves
+      # it. The package is public, so pulling needs no login.
+      - name: Reseed the demo organisation
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_DIRECT }}
+          BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+        run: >-
+          docker run --rm -e DATABASE_URL -e BETTER_AUTH_SECRET
+          "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/relay-api:released"
+          bun src/seed-cli.ts

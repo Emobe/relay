@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { loadRoutes } from "@relay/sim/routes";
-import { asc, count, eq } from "drizzle-orm";
+import { asc, count, eq, sql } from "drizzle-orm";
 import { createDb, type Database } from "../client.ts";
 import { env } from "../env.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
 import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
 import { TRACKING_TOKEN_PATTERN } from "../schema/jobs.ts";
-import { createOrg, refusal, withRollback } from "../testing/index.ts";
+import { createOrg, refusal, testDb, withRollback } from "../testing/index.ts";
 import { planSeed } from "./plan.ts";
-import { seedOrg } from "./write.ts";
+import { seedOrg, vacuumSeed } from "./write.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait).
 
@@ -175,4 +175,29 @@ describe("seedOrg", () => {
       expect(await contentOf(tx, alpha.orgId)).toEqual(before);
     });
   }, 30_000);
+});
+
+describe("vacuumSeed", () => {
+  test("vacuums and analyses every table a reseed rewrites", async () => {
+    const started = new Date();
+    await vacuumSeed(testDb.db);
+    const tables = ["depot", "driver", "vehicle", "shift", "job", "job_event"];
+    const rows = await testDb.db.execute<{
+      name: string;
+      vacuumed: Date | null;
+      analysed: Date | null;
+    }>(
+      sql`select relname as name, last_vacuum as vacuumed, last_analyze as analysed
+          from pg_stat_user_tables where relname in ${tables}`,
+    );
+    expect(rows.map((row) => row.name).sort()).toEqual([...tables].sort());
+    for (const row of rows) {
+      expect(new Date(row.vacuumed ?? 0).getTime()).toBeGreaterThanOrEqual(
+        started.getTime() - 1000,
+      );
+      expect(new Date(row.analysed ?? 0).getTime()).toBeGreaterThanOrEqual(
+        started.getTime() - 1000,
+      );
+    }
+  });
 });
