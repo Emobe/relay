@@ -9,6 +9,7 @@
     "./org-scope": "./src/org-scope.ts",
     "./schema": "./src/schema/index.ts",
     "./seed": "./src/seed/index.ts",
+    "./sim": "./src/sim/index.ts",
     "./testing": "./src/testing/index.ts",
     "./testing/setup": "./src/testing/setup.ts"
   },
