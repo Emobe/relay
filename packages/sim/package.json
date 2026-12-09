@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./clock": "./src/clock.ts",
     "./fake": "./src/fake.ts",
     "./outcome": "./src/outcome.ts",
     "./position": "./src/position.ts",
