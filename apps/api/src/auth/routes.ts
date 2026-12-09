@@ -1,6 +1,7 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import type { AppEnv } from "../app-env.ts";
+import { type CatchUp, catchUpOrg } from "../catch-up.ts";
 import { clientIp } from "../client-ip.ts";
 import { createLimiter, type Limiter } from "../rate-limit.ts";
 import type { Accounts, Principal } from "./accounts.ts";
@@ -144,7 +145,10 @@ const meRoute = createRoute({
   path: "/me",
   tags: ["Auth"],
   summary: "Current user",
-  description: "The signed-in user and their organisation.",
+  description:
+    "The signed-in user and their organisation. The web app asks on every load, so this " +
+    "first catches the organisation's simulation up to now, at most once every 30 seconds. " +
+    "If that fails, the answer is the same.",
   security: [{ session: [] }],
   responses: {
     200: json(Me, "The signed-in user"),
@@ -167,7 +171,7 @@ function overLimit(checks: [Limiter, string][]): number | undefined {
 
 const MINUTE = 60_000;
 
-export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, accounts: Accounts) {
+export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, accounts: Accounts, catchUp: CatchUp) {
   const limits = {
     signInByEmail: createLimiter({ max: 5, windowMs: MINUTE }),
     signInByIp: createLimiter({ max: 20, windowMs: MINUTE }),
@@ -225,6 +229,7 @@ export function registerAuthRoutes(app: OpenAPIHono<AppEnv>, accounts: Accounts)
     return c.body(null, 204);
   });
 
-  app.use(meRoute.getRoutingPath(), requireSession(accounts));
+  // Loading the app is what catches the simulation up hosted (PRODUCT.md).
+  app.use(meRoute.getRoutingPath(), requireSession(accounts), catchUpOrg(catchUp));
   app.openapi(meRoute, (c) => c.json(toMe(c.get("principal")), 200));
 }

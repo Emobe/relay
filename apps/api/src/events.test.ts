@@ -8,7 +8,7 @@ import type { Check } from "./checks.ts";
 import { KEEP_ALIVE_MS } from "./events.ts";
 import type { Pings } from "./pings.ts";
 import { createRealtime, type Listener, type Realtime } from "./realtime.ts";
-import { signedIn, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { noCatchUp, signedIn, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const checks = { database: up, redis: up };
@@ -42,6 +42,7 @@ async function open(realtime: Realtime) {
     pings,
     realtime,
     accounts: signedIn,
+    catchUp: noCatchUp,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
     release: RELEASE,
@@ -75,6 +76,7 @@ describe("GET /events", () => {
       pings,
       realtime: hub.realtime,
       accounts: signedOut,
+      catchUp: noCatchUp,
       db: testDb.db,
       webOrigin: WEB_ORIGIN,
       release: RELEASE,

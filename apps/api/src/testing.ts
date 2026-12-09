@@ -1,5 +1,6 @@
 import { fakeOrgId } from "@relay/db/testing";
 import type { Accounts, Principal } from "./auth/accounts.ts";
+import type { CatchUp } from "./catch-up.ts";
 
 // Shared by the API tests that are not about auth.
 
@@ -25,3 +26,6 @@ export const principal: Principal = {
 };
 
 export const signedIn: Accounts = { ...signedOut, current: () => Promise.resolve(principal) };
+
+// For tests that are not about the simulation.
+export const noCatchUp: CatchUp = { run: () => Promise.resolve() };

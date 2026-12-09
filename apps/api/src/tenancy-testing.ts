@@ -4,10 +4,11 @@ import { createApp } from "./app.ts";
 import { type Accounts, createAccounts } from "./auth/accounts.ts";
 import { createAuth } from "./auth/auth.ts";
 import type { DemoAccount } from "./auth/demo.ts";
+import type { CatchUp } from "./catch-up.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { noCatchUp, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 // For API tests against the Compose Postgres: an app with real auth on a
 // database (usually a rolled-back transaction), real sign-ups, and the tenant
@@ -22,12 +23,13 @@ const realtime: Realtime = { subscribe: () => () => undefined };
 
 export const TEST_SECRET = "test-only-secret-at-least-32-characters";
 
-export function appFor(accounts: Accounts, db: Database) {
+export function appFor(accounts: Accounts, db: Database, catchUp: CatchUp = noCatchUp) {
   return createApp({
     checks: { database: up, redis: up },
     pings,
     realtime,
     accounts,
+    catchUp,
     db,
     webOrigin: WEB_ORIGIN,
     release: RELEASE,
@@ -44,9 +46,9 @@ export const testDemo: DemoAccount = {
 };
 
 // The app with Better Auth and every route on db.
-export function appOn(db: Database) {
+export function appOn(db: Database, catchUp: CatchUp = noCatchUp) {
   const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret: TEST_SECRET });
-  return appFor(createAccounts(auth, db, testDemo), db);
+  return appFor(createAccounts(auth, db, testDemo), db, catchUp);
 }
 
 export type App = ReturnType<typeof appOn>;

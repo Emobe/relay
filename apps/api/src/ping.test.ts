@@ -7,7 +7,7 @@ import { createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import { createPings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { signedIn, RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { noCatchUp, signedIn, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 // Integration: needs the Compose Redis (docker compose up -d --wait). Each run
 // uses its own queue, so a dev worker on the real queue never takes these jobs.
@@ -27,6 +27,7 @@ const services = {
   checks,
   realtime,
   accounts: signedIn,
+  catchUp: noCatchUp,
   db: testDb.db,
   webOrigin: WEB_ORIGIN,
   release: RELEASE,

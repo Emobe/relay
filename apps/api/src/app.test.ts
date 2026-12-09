@@ -4,7 +4,7 @@ import { type Checks, createApp } from "./app.ts";
 import type { Check } from "./checks.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
-import { signedIn, RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { noCatchUp, signedIn, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const down: Check = () => Promise.reject(new Error("connect ECONNREFUSED 127.0.0.1:5432 secret"));
@@ -21,6 +21,7 @@ function app(checks: Checks = { database: up, redis: up }, pings = noPings) {
     realtime,
     // Signed in, so the ping routes reach their handlers.
     accounts: signedIn,
+    catchUp: noCatchUp,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
     release: RELEASE,
