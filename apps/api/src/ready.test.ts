@@ -6,7 +6,7 @@ import { createApp } from "./app.ts";
 import type { Pings } from "./pings.ts";
 import type { Realtime } from "./realtime.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
-import { signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { noCatchUp, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 // Integration: needs the Compose stack (docker compose up -d --wait).
 const databaseUrl = process.env["DATABASE_URL"] ?? "";
@@ -39,6 +39,7 @@ async function ready(database: typeof db, client: RedisClient) {
     pings,
     realtime,
     accounts: signedOut,
+    catchUp: noCatchUp,
     db: testDb.db,
     webOrigin: WEB_ORIGIN,
     release: RELEASE,

@@ -1,4 +1,5 @@
 import { createDb } from "@relay/db/client";
+import { advanceOrg } from "@relay/db/sim";
 import { SYSTEM_QUEUE } from "@relay/shared/queue";
 import { SYSTEM_CHANNEL } from "@relay/shared/realtime";
 import { createPingWorker, logPingWorker } from "@relay/worker/ping";
@@ -7,6 +8,7 @@ import { createApp } from "./app.ts";
 import { createAccounts } from "./auth/accounts.ts";
 import { createAuth } from "./auth/auth.ts";
 import { DEMO_DISPATCHER, demoPassword } from "./auth/demo.ts";
+import { CATCH_UP_INTERVAL_MS, createCatchUp } from "./catch-up.ts";
 import { databaseCheck, redisCheck } from "./checks.ts";
 import type { ApiEnv } from "./env.ts";
 import { createPings } from "./pings.ts";
@@ -40,6 +42,9 @@ export function startApi(env: ApiEnv, queueName = SYSTEM_QUEUE): Running {
       ...DEMO_DISPATCHER,
       password: demoPassword(env.BETTER_AUTH_SECRET),
     }),
+    catchUp: createCatchUp((orgId) =>
+      advanceOrg(db, orgId, { minIntervalMs: CATCH_UP_INTERVAL_MS }),
+    ),
     db,
     webOrigin: env.WEB_ORIGIN,
     release: env.RELEASE,

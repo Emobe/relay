@@ -7,6 +7,7 @@ import type { AppEnv } from "./app-env.ts";
 import type { Accounts } from "./auth/accounts.ts";
 import { notFound, registerAuthRoutes, securitySchemes, unauthenticated } from "./auth/routes.ts";
 import { requireSession } from "./auth/session.ts";
+import type { CatchUp } from "./catch-up.ts";
 import { type Check, withTimeout } from "./checks.ts";
 import { streamEvents } from "./events.ts";
 import { registerMemberRoutes } from "./members.ts";
@@ -24,6 +25,8 @@ export interface Services {
   pings: Pings;
   realtime: Realtime;
   accounts: Accounts;
+  // Advances the signed-in org's simulation before routes that show it.
+  catchUp: CatchUp;
   db: Database;
   // The browser's origin: the only one allowed to send unsafe requests.
   webOrigin: string;
@@ -177,7 +180,16 @@ function invalidRequest(result: { success: boolean; error?: z.ZodError }) {
   return { status: "invalid_request" as const, fields };
 }
 
-export function createApp({ checks, pings, realtime, accounts, db, webOrigin, release }: Services) {
+export function createApp({
+  checks,
+  pings,
+  realtime,
+  accounts,
+  catchUp,
+  db,
+  webOrigin,
+  release,
+}: Services) {
   const app = new OpenAPIHono<AppEnv>({
     defaultHook: (result, c) => {
       const body = invalidRequest(result);
@@ -239,7 +251,7 @@ export function createApp({ checks, pings, realtime, accounts, db, webOrigin, re
     return res;
   });
 
-  registerAuthRoutes(app, accounts);
+  registerAuthRoutes(app, accounts, catchUp);
   registerMemberRoutes(app, accounts, db);
 
   app.doc31("/openapi.json", {
