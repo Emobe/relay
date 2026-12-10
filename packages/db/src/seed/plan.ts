@@ -1,17 +1,24 @@
-import type { FailureReason, JobService, JobStatus } from "@relay/shared/jobs";
-import { fakeAddress, fakePeople, fakePerson, fakeSignature } from "@relay/sim/fake";
+import type { JobService, JobStatus } from "@relay/shared/jobs";
+import { fakeAddress, fakePeople, fakePerson } from "@relay/sim/fake";
 import { createRandom, type Random, SEED } from "@relay/sim/random";
 import { offsetBy, pointAlong, type Route } from "@relay/sim/routes";
+import { type Move, type PlannedStop, stateAt, type StopState, vanDay } from "@relay/sim/van-day";
 import type { LngLat } from "../schema/columns.ts";
 import { buildHistory, type PlannedEvent, type Step } from "./history.ts";
-import { addDays, leedsMidnight, minutesAfter } from "./leeds-time.ts";
+import { addDays, leedsDay, leedsMidnight, minutesAfter } from "./leeds-time.ts";
 
-// Everything the seed writes for one organisation, worked out from the day,
-// a fixed seed and the routes alone (PRODUCT.md, How the simulation works). No
-// database, no clock: the same input always gives the same plan. Ids and
-// tracking tokens are not part of it; the database makes those.
+// Everything the seed writes for one organisation, worked out from the time it
+// runs, a fixed seed and the routes alone (PRODUCT.md, How the simulation
+// works; ADR 0005, The seed). No database: the same input always gives the
+// same plan. Past days come from the simulation core, run to the seed's time;
+// today's and tomorrow's jobs are left assigned for the first advance. The
+// seed never writes an event later than the time it runs. Ids and tracking
+// tokens are not part of it; the database makes those.
 
 export const HISTORY_DAYS = 90;
+// Tomorrow is seeded too, so the map is not empty between Leeds midnight and
+// the nightly reset.
+export const DAYS_AHEAD = 1;
 export const VAN_COUNT = 12;
 
 // Shifts are staggered across the Leeds day so some vans are out whenever
@@ -28,19 +35,12 @@ const HALF_SHIFT_MINUTES = SHIFT_MINUTES / 2;
 
 const JOBS_PER_DAY = { min: 240, max: 260 };
 const SAME_DAY_SHARE = 0.2;
-// Of the jobs that reach the door, about 6% fail (PRODUCT.md).
-const FAILURE_RATE = 0.06;
 const CANCELLED_SHARE = 0.015;
-// Today, most jobs are already assigned and the rest wait for a dispatcher.
-const UNASSIGNED_TODAY_SHARE = 0.13;
+// Today and tomorrow, most jobs are already assigned and the rest wait for a
+// dispatcher.
+const UNASSIGNED_SHARE = 0.13;
 // How far a delivery address sits from its van's route, at most, in metres.
 const SCATTER_METRES = 250;
-
-const FAILURE_WEIGHTS: readonly [FailureReason, number][] = [
-  ["no_one_home", 0.6],
-  ["access_problem", 0.25],
-  ["refused", 0.15],
-];
 
 export interface PlannedVan {
   driverName: string;
@@ -65,7 +65,7 @@ export interface PlannedJob {
   windowStartsAt: Date;
   windowEndsAt: Date;
   status: JobStatus;
-  failureReason: FailureReason | null;
+  failureReason: PlannedEvent["failureReason"];
   // Index into vans: the van, and its driver, the job is on.
   van: number | null;
   scheduledStopAt: Date | null;
@@ -76,6 +76,8 @@ export interface PlannedJob {
 }
 
 export interface SeedPlan {
+  // When the seed runs: the organisation's clock starts here, at speed 1.
+  now: Date;
   depot: { name: string; address: string; postcode: string; location: LngLat };
   vans: PlannedVan[];
   shifts: PlannedShift[];
@@ -83,16 +85,17 @@ export interface SeedPlan {
 }
 
 export interface PlanOptions {
-  // The working day in progress, as a Leeds date.
-  today: string;
+  // When the seed runs. Today is its date in Leeds.
+  now: Date;
   routes: readonly Route[];
   historyDays?: number;
   seed?: string;
 }
 
-// What becomes of a job by the end of the seed: on a van today, waiting for a
-// dispatcher today, cancelled, or delivered or failed on a past day.
-type Fate = "assigned" | "unassigned" | "cancelled" | "delivered" | "failed";
+// What becomes of a job by the time the seed runs: on a van today or
+// tomorrow, waiting for a dispatcher, cancelled, or on a van on a past day,
+// where the simulation core decides how it went.
+type Fate = "assigned" | "unassigned" | "cancelled" | "driven";
 
 function routeOf(routes: readonly Route[], van: number): Route {
   const route = routes[van % routes.length];
@@ -109,20 +112,16 @@ function shiftsFor(day: string): PlannedShift[] {
   });
 }
 
-function fateOf(random: Random, isToday: boolean): Fate {
+function fateOf(random: Random, open: boolean): Fate {
   if (random.chance(CANCELLED_SHARE)) return "cancelled";
-  if (isToday) return random.chance(UNASSIGNED_TODAY_SHARE) ? "unassigned" : "assigned";
-  return random.chance(FAILURE_RATE) ? "failed" : "delivered";
+  // Drawn on every day, so a day's jobs (customer, address, van) are the same
+  // whether it is seeded as today, tomorrow or a past day.
+  const waits = random.chance(UNASSIGNED_SHARE);
+  if (!open) return "driven";
+  return waits ? "unassigned" : "assigned";
 }
 
-function failureReason(random: Random): FailureReason {
-  let roll = random.next();
-  for (const [reason, weight] of FAILURE_WEIGHTS) {
-    roll -= weight;
-    if (roll < 0) return reason;
-  }
-  return "no_one_home";
-}
+const isOnVan = (fate: Fate) => fate === "assigned" || fate === "driven";
 
 const QUARTER_HOUR = 15 * 60_000;
 const floorToQuarter = (at: Date) =>
@@ -149,8 +148,38 @@ function stopTimes(shift: PlannedShift, count: number): Date[] {
   );
 }
 
+const referenceOf = (day: string, index: number) =>
+  `NL-${day.replaceAll("-", "")}-${String(index + 1).padStart(4, "0")}`;
+
+// The dispatcher's moves on a job: assigning it to its van, or cancelling it.
+function dispatcherSteps(random: Random, fate: Fate, createdAt: Date, assignedAt: Date): Step[] {
+  const assign: Step = { action: { type: "assign" }, actor: "dispatcher", at: assignedAt };
+  switch (fate) {
+    case "unassigned":
+      return [];
+    case "assigned":
+    case "driven":
+      return [assign];
+    case "cancelled": {
+      const before = random.chance(0.5) ? [assign] : [];
+      const last = before.length > 0 ? assignedAt : createdAt;
+      return [
+        ...before,
+        {
+          action: { type: "cancel" },
+          actor: "dispatcher",
+          at: minutesAfter(last, random.int(1, 9)),
+        },
+      ];
+    }
+  }
+}
+
+const systemStep = (move: Move): Step => ({ action: move.action, actor: "system", at: move.at });
+
 interface Draft {
   index: number;
+  reference: string;
   van: number;
   fraction: number;
   fate: Fate;
@@ -161,9 +190,22 @@ interface Draft {
   postcode: string;
 }
 
-function planDay(seed: string, day: string, isToday: boolean, routes: readonly Route[]) {
+interface DayContext {
+  seed: string;
+  today: string;
+  now: Date;
+  routes: readonly Route[];
+  vans: readonly PlannedVan[];
+}
+
+function planDay(day: string, { seed, today, now, routes, vans }: DayContext) {
   const random = createRandom(`${seed}:${day}`);
+  // Today and tomorrow are left for the first advance; past days are driven.
+  const open = day >= today;
   const midnight = leedsMidnight(day);
+  // Orders arrive the evening before their day. Tomorrow's arrived before
+  // today began, so none is created or assigned after the seed runs.
+  const ordersBy = leedsMidnight(day > today ? today : day);
   const shifts = shiftsFor(day);
   const shiftOf = (van: number) => {
     const shift = shifts[van];
@@ -184,9 +226,10 @@ function planDay(seed: string, day: string, isToday: boolean, routes: readonly R
       );
       return {
         index,
+        reference: referenceOf(day, index),
         van,
         fraction,
-        fate: fateOf(random, isToday),
+        fate: fateOf(random, open),
         service: random.chance(SAME_DAY_SHARE) ? "same_day" : "standard",
         location,
         customerName: fakePerson(random),
@@ -195,45 +238,70 @@ function planDay(seed: string, day: string, isToday: boolean, routes: readonly R
     },
   );
 
-  // Each van's stops in the order it reaches them along its route, and when
-  // it set off towards each one: from the depot after loading, or from the
-  // stop before.
-  const stops = new Map<number, { at: Date; setOffAt: Date }>();
-  for (let van = 0; van < VAN_COUNT; van += 1) {
-    const shift = shiftOf(van);
+  // Each van's planned stops, in the order it reaches them along its route.
+  const stopAt = new Map<number, Date>();
+  for (const shift of shifts) {
     const onVan = drafts
-      .filter((draft) => draft.van === van && isOnVan(draft.fate))
+      .filter((draft) => draft.van === shift.van && isOnVan(draft.fate))
       .sort((a, b) => a.fraction - b.fraction);
-    let setOffAt = minutesAfter(shift.startsAt, LOADING_MINUTES);
     stopTimes(shift, onVan.length).forEach((at, order) => {
       const draft = onVan[order];
-      if (draft === undefined) return;
-      stops.set(draft.index, { at, setOffAt });
-      setOffAt = at;
+      if (draft !== undefined) stopAt.set(draft.index, at);
     });
   }
 
-  const jobs = drafts.map((draft): PlannedJob => {
+  // When each job arrived and was assigned, and the dispatcher's moves on it.
+  const orders = drafts.map((draft) => {
     const shift = shiftOf(draft.van);
-    const stop = stops.get(draft.index);
+    const stop = stopAt.get(draft.index);
     // A job not on a van still gets a window: around the time it would have
     // been reached.
     const windowAt =
-      stop?.at ??
+      stop ??
       minutesAfter(shift.startsAt, random.int(LOADING_MINUTES, SHIFT_MINUTES - RETURN_MINUTES));
-    const createdAt = minutesAfter(midnight, -random.int(60, 720));
-    const steps = stepsFor(random, draft.fate, {
-      createdAt,
-      assignedAt: minutesAfter(createdAt, random.int(5, 50)),
-      shiftStartsAt: shift.startsAt,
-      setOffAt: stop?.setOffAt ?? shift.startsAt,
-      stopAt: windowAt,
-    });
-    const history = buildHistory(createdAt, steps);
-    const delivered = history.status === "delivered";
-    const recipient = random.chance(0.7) ? draft.customerName : fakePerson(random);
+    const createdAt = minutesAfter(ordersBy, -random.int(60, 720));
+    const assignedAt = minutesAfter(createdAt, random.int(5, 50));
+    const steps = dispatcherSteps(random, draft.fate, createdAt, assignedAt);
+    return { draft, shift, stop, windowAt, createdAt, assignedAt, steps };
+  });
+
+  // On a past day the core drives each van to the seed's time: normally the
+  // whole day, but a late van from yesterday may still be out, and the first
+  // advance finishes it the same way.
+  const driven = new Map<string, StopState>();
+  if (!open) {
+    for (const shift of shifts) {
+      const van = vans[shift.van];
+      if (van === undefined) throw new RangeError(`no van ${String(shift.van)} in the plan`);
+      const stops = orders.flatMap(({ draft, stop, assignedAt }): PlannedStop[] =>
+        draft.van === shift.van && stop !== undefined
+          ? [
+              {
+                reference: draft.reference,
+                customerName: draft.customerName,
+                location: draft.location,
+                scheduledAt: stop,
+                assignedAt,
+              },
+            ]
+          : [],
+      );
+      const timeline = vanDay(
+        { registration: van.registration, day, startsAt: shift.startsAt },
+        stops,
+        seed,
+      );
+      for (const state of stateAt(timeline, now)) driven.set(state.reference, state);
+    }
+  }
+
+  const jobs = orders.map(({ draft, shift, stop, windowAt, createdAt, steps }): PlannedJob => {
+    const state = driven.get(draft.reference);
+    const history = buildHistory(createdAt, [...steps, ...(state?.due.map(systemStep) ?? [])]);
+    const outcome = state?.outcome;
+    const proof = history.status === "delivered" && outcome?.type === "deliver" ? outcome : null;
     return {
-      reference: `NL-${day.replaceAll("-", "")}-${String(draft.index + 1).padStart(4, "0")}`,
+      reference: draft.reference,
       customerName: draft.customerName,
       address: draft.address,
       postcode: draft.postcode,
@@ -244,9 +312,9 @@ function planDay(seed: string, day: string, isToday: boolean, routes: readonly R
       status: history.status,
       failureReason: history.events.at(-1)?.failureReason ?? null,
       van: stop === undefined ? null : draft.van,
-      scheduledStopAt: stop?.at ?? null,
-      podRecipientName: delivered ? recipient : null,
-      podSignature: delivered ? fakeSignature(random) : null,
+      scheduledStopAt: stop ?? null,
+      podRecipientName: proof?.recipientName ?? null,
+      podSignature: proof?.signature ?? null,
       createdAt,
       events: history.events,
     };
@@ -255,64 +323,15 @@ function planDay(seed: string, day: string, isToday: boolean, routes: readonly R
   return { shifts, jobs };
 }
 
-function isOnVan(fate: Fate): boolean {
-  return fate === "assigned" || fate === "delivered" || fate === "failed";
-}
-
-interface Times {
-  createdAt: Date;
-  assignedAt: Date;
-  shiftStartsAt: Date;
-  setOffAt: Date;
-  stopAt: Date;
-}
-
-// The moves that take a job to its fate. Assigning and cancelling are the
-// dispatcher's; everything after pickup is the simulation's, as "system".
-function stepsFor(random: Random, fate: Fate, times: Times): Step[] {
-  const assign: Step = { action: { type: "assign" }, actor: "dispatcher", at: times.assignedAt };
-  switch (fate) {
-    case "unassigned":
-      return [];
-    case "assigned":
-      return [assign];
-    case "cancelled": {
-      const before = random.chance(0.5) ? [assign] : [];
-      const last = before.length > 0 ? times.assignedAt : times.createdAt;
-      return [
-        ...before,
-        {
-          action: { type: "cancel" },
-          actor: "dispatcher",
-          at: minutesAfter(last, random.int(1, 9)),
-        },
-      ];
-    }
-    case "delivered":
-    case "failed":
-      return [
-        assign,
-        { action: { type: "pick_up" }, actor: "system", at: times.shiftStartsAt },
-        { action: { type: "start_delivery" }, actor: "system", at: times.setOffAt },
-        {
-          action:
-            fate === "failed"
-              ? { type: "fail", reason: failureReason(random) }
-              : { type: "deliver" },
-          actor: "system",
-          at: times.stopAt,
-        },
-      ];
-  }
-}
-
-// The whole plan: the fleet, then each day from the oldest past day to today.
+// The whole plan: the fleet, then each day from the oldest past day to
+// tomorrow.
 export function planSeed({
-  today,
+  now,
   routes,
   historyDays = HISTORY_DAYS,
   seed = SEED,
 }: PlanOptions): SeedPlan {
+  const today = leedsDay(now);
   const fleet = createRandom(`${seed}:fleet`);
   // The depot is where the first route starts.
   const depotAt = pointAlong(routeOf(routes, 0), 0);
@@ -327,12 +346,13 @@ export function planSeed({
     registration: `NL-${String(van + 1).padStart(2, "0")}`,
   }));
 
+  const context: DayContext = { seed, today, now, routes, vans };
   const shifts: PlannedShift[] = [];
   const jobs: PlannedJob[] = [];
-  for (let back = historyDays; back >= 0; back -= 1) {
-    const day = planDay(seed, addDays(today, -back), back === 0, routes);
+  for (let offset = -historyDays; offset <= DAYS_AHEAD; offset += 1) {
+    const day = planDay(addDays(today, offset), context);
     shifts.push(...day.shifts);
     jobs.push(...day.jobs);
   }
-  return { depot, vans, shifts, jobs };
+  return { now, depot, vans, shifts, jobs };
 }

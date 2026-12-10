@@ -8,11 +8,12 @@ import { DEMO_DISPATCHER, demoPassword } from "./auth/demo.ts";
 import { seedEnv as env } from "./seed-env.ts";
 
 // `bun run db:seed`: seeds the demo organisation, Northline Couriers, with
-// today's working day in Leeds and the 90 days before it (roadmap 2.5). The
-// demo account is made through the normal sign-up if it does not exist yet,
-// which is why this lives in the API: only the API can make a login. Running
-// it again replaces the data with the same content. The nightly workflow runs
-// it from the released image (roadmap 3.6, ADR 0004).
+// today's working day in Leeds, tomorrow's and the 90 days before (roadmaps
+// 2.5 and 4.7), and starts its simulated clock at now. The demo account is
+// made through the normal sign-up if it does not exist yet, which is why this
+// lives in the API: only the API can make a login. Running it again replaces
+// the data with the same content. The nightly workflow runs it from the
+// released image (roadmap 3.6, ADR 0004).
 
 const { db, close } = createDb(env.DATABASE_URL);
 
@@ -44,13 +45,14 @@ try {
   } else {
     // Signing in made a session nobody will use.
     await accounts.signOut(new Headers({ cookie: cookieHeader(demo.cookies) }));
-    const today = leedsDay(new Date());
-    const plan = planSeed({ today, routes: await loadRoutes() });
+    const now = new Date();
+    const today = leedsDay(now);
+    const plan = planSeed({ now, routes: await loadRoutes() });
     const counts = await seedOrg(db, demo.principal.orgId, plan, demo.principal.userId);
     await vacuumSeed(db);
     const megabytes = (await databaseBytes(db)) / 1024 / 1024;
     console.log(
-      `Seeded ${demo.principal.organisation.name} for ${today}: ${String(counts.drivers)} drivers, ` +
+      `Seeded ${demo.principal.organisation.name} for ${today} and tomorrow: ${String(counts.drivers)} drivers, ` +
         `${String(counts.vehicles)} vans, ${String(counts.shifts)} shifts, ${String(counts.jobs)} jobs, ` +
         `${String(counts.events)} job events. Database size ${megabytes.toFixed(1)} MB after a vacuum.`,
     );

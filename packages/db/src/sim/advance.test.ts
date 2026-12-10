@@ -426,11 +426,89 @@ describe("clockedOrgs", () => {
 });
 
 describe("advanceOrg on a seeded org", () => {
+  test("finishes a reopened past day exactly as the seed wrote it", async () => {
+    // The seed drives past days through the same core as the catch-up, so a
+    // past day left open and then advanced ends with the seed's history.
+    const yesterday = "2026-12-01";
+    const plan = planSeed({ now: at("06:00:00"), routes: await loadRoutes(), historyDays: 1 });
+    const reopened = {
+      ...plan,
+      jobs: plan.jobs.map((planned) =>
+        planned.day === yesterday && planned.van !== null
+          ? {
+              ...planned,
+              status: "assigned" as const,
+              failureReason: null,
+              podRecipientName: null,
+              podSignature: null,
+              events: planned.events.slice(0, 2),
+            }
+          : planned,
+      ),
+    };
+    const seeded = plan.jobs.filter((planned) => planned.day === yesterday);
+    const byReference = (a: { reference: string }, b: { reference: string }) =>
+      a.reference.localeCompare(b.reference);
+
+    await withRollback(async (tx) => {
+      const org = await createOrg(tx);
+      await seedOrg(tx, org.orgId, reopened, org.userId);
+      const result = await advanceOrg(tx, org.orgId, { minIntervalMs: 0, wallNow: at("06:00:00") });
+      expect(result.skipped).toBe(false);
+
+      const jobs = await tx
+        .select({
+          reference: job.reference,
+          status: job.status,
+          failureReason: job.failureReason,
+          podRecipientName: job.podRecipientName,
+          podSignature: job.podSignature,
+        })
+        .from(job)
+        .where(inOrg(job.orgId, org.orgId, eq(job.day, yesterday)));
+      expect(jobs.toSorted(byReference)).toEqual(
+        seeded
+          .map(({ reference, status, failureReason, podRecipientName, podSignature }) => ({
+            reference,
+            status,
+            failureReason,
+            podRecipientName,
+            podSignature,
+          }))
+          .toSorted(byReference),
+      );
+
+      const events = await tx
+        .select({
+          reference: job.reference,
+          type: jobEvent.type,
+          failureReason: jobEvent.failureReason,
+          actor: jobEvent.actor,
+          occurredAt: jobEvent.occurredAt,
+        })
+        .from(jobEvent)
+        .innerJoin(job, eq(job.id, jobEvent.jobId))
+        .where(inOrg(jobEvent.orgId, org.orgId, eq(job.day, yesterday)));
+      const inOrder = <T extends { reference: string; occurredAt: Date }>(rows: T[]) =>
+        rows.toSorted(
+          (a, b) => byReference(a, b) || a.occurredAt.getTime() - b.occurredAt.getTime(),
+        );
+      expect(inOrder(events)).toEqual(
+        inOrder(
+          seeded.flatMap((planned) =>
+            planned.events.map((event) => ({ reference: planned.reference, ...event })),
+          ),
+        ),
+      );
+    });
+  });
+
   test("moves today's vans on without a refused move, and leaves past days as they were", async () => {
     const routes = await loadRoutes();
     await withRollback(async (tx) => {
       const org = await createOrg(tx);
-      await seedOrg(tx, org.orgId, planSeed({ today: DAY, routes, historyDays: 1 }), org.userId);
+      const plan = planSeed({ now: at("06:00:00"), routes, historyDays: 1 });
+      await seedOrg(tx, org.orgId, plan, org.userId);
       const past = () =>
         tx
           .select({ count: count() })

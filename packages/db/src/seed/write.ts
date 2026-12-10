@@ -1,13 +1,16 @@
+import { MIN_SPEED } from "@relay/sim/clock";
 import { sql } from "drizzle-orm";
 import type { Database, Db } from "../client.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
-import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
+import { depot, driver, job, jobEvent, shift, simClock, vehicle } from "../schema/index.ts";
+import { lockClock } from "../sim/clock.ts";
 import type { SeedPlan } from "./plan.ts";
 
 // Writes a seed plan into one organisation, replacing its fleet and jobs, in
 // one transaction: each job and its events land together (invariant 4), and a
 // failure leaves the organisation as it was. Reseeding with the same plan
-// gives the same content; only ids and tracking tokens are new.
+// gives the same content; only ids and tracking tokens are new. The org's
+// clock is put back to the plan's time at speed 1 (ADR 0005, The seed).
 
 // Rows per insert. postgres.js sends at most 65535 parameters per query, and
 // a job has 18 columns.
@@ -36,6 +39,9 @@ export async function seedOrg(
   dispatcherUserId: string,
 ): Promise<SeedCounts> {
   return db.transaction(async (tx) => {
+    // Holding the clock row makes an advance of this org wait for the reseed,
+    // or the reseed wait for an advance already running (ADR 0005, G1).
+    await lockClock(tx, orgId, plan.now);
     // Deleting a job removes its events; drivers and vans go after the shifts
     // and jobs that reference them.
     await tx.delete(job).where(inOrg(job.orgId, orgId));
@@ -96,6 +102,18 @@ export async function seedOrg(
       })),
     );
     await insertAll(events, (batch) => tx.insert(jobEvent).values(batch));
+
+    // Simulated now is the wall clock again, and nothing has been advanced.
+    await tx
+      .update(simClock)
+      .set({
+        anchorSimAt: plan.now,
+        anchorWallAt: plan.now,
+        speed: MIN_SPEED,
+        advancedTo: null,
+        advancedAt: null,
+      })
+      .where(inOrg(simClock.orgId, orgId));
 
     return {
       drivers: vans.length,
