@@ -117,6 +117,7 @@ describe("OpenAPI", () => {
       "/auth/sign-up",
       "/events",
       "/health",
+      "/jobs",
       "/me",
       "/members",
       "/members/{id}",
@@ -145,7 +146,7 @@ describe("OpenAPI", () => {
       in: "cookie",
       name: "relay.session_token",
     });
-    for (const path of ["/me", "/events", "/members", "/members/{id}", "/ping/{id}"]) {
+    for (const path of ["/me", "/events", "/jobs", "/members", "/members/{id}", "/ping/{id}"]) {
       expect(doc.paths[path]?.["get"]?.security).toEqual([{ session: [] }]);
     }
     expect(doc.paths["/ping"]?.["post"]?.security).toEqual([{ session: [] }]);
