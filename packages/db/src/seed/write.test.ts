@@ -4,7 +4,7 @@ import { asc, count, eq, sql } from "drizzle-orm";
 import { createDb, type Database } from "../client.ts";
 import { env } from "../env.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
-import { depot, driver, job, jobEvent, shift, vehicle } from "../schema/index.ts";
+import { depot, driver, job, jobEvent, shift, simClock, vehicle } from "../schema/index.ts";
 import { TRACKING_TOKEN_PATTERN } from "../schema/jobs.ts";
 import { createOrg, refusal, testDb, withRollback } from "../testing/index.ts";
 import { planSeed } from "./plan.ts";
@@ -12,9 +12,31 @@ import { seedOrg, vacuumSeed } from "./write.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait).
 
-const TODAY = "2026-12-02";
+const NOW = new Date("2026-12-02T12:00:00Z");
 const routes = await loadRoutes();
-const small = planSeed({ today: TODAY, routes, historyDays: 2 });
+const small = planSeed({ now: NOW, routes, historyDays: 2 });
+
+async function clockOf(db: Database, orgId: OrgId) {
+  const [clock] = await db
+    .select({
+      anchorSimAt: simClock.anchorSimAt,
+      anchorWallAt: simClock.anchorWallAt,
+      speed: simClock.speed,
+      advancedTo: simClock.advancedTo,
+      advancedAt: simClock.advancedAt,
+    })
+    .from(simClock)
+    .where(inOrg(simClock.orgId, orgId));
+  return clock;
+}
+
+const FRESH_CLOCK = {
+  anchorSimAt: NOW,
+  anchorWallAt: NOW,
+  speed: 1,
+  advancedTo: null,
+  advancedAt: null,
+};
 
 // What the org holds, without ids, tokens or write times: what a reseed must
 // give back unchanged.
@@ -66,8 +88,8 @@ async function contentOf(db: Database, orgId: OrgId) {
 }
 
 describe("seedOrg", () => {
-  test("writes the whole plan, 90 days and today, past every database check", async () => {
-    const full = planSeed({ today: TODAY, routes });
+  test("writes the whole plan, 90 days, today and tomorrow, past every database check", async () => {
+    const full = planSeed({ now: NOW, routes });
     // Postgres keeps each foreign key check's plan per connection. The shared
     // test pool made those plans while the tables held a row or two, so they
     // scan whole tables, and on an empty database (as in CI) the full plan's
@@ -127,6 +149,29 @@ describe("seedOrg", () => {
     });
   }, 30_000);
 
+  test("starts the org's clock at the seed's time, at speed 1, not yet advanced", async () => {
+    await withRollback(async (tx) => {
+      const { orgId, userId } = await createOrg(tx);
+      expect(await clockOf(tx, orgId)).toBeUndefined();
+      await seedOrg(tx, orgId, small, userId);
+      expect(await clockOf(tx, orgId)).toEqual(FRESH_CLOCK);
+    });
+  }, 30_000);
+
+  test("a reseed puts a clock that ran ahead at speed 10 back to the seed's time", async () => {
+    await withRollback(async (tx) => {
+      const { orgId, userId } = await createOrg(tx);
+      await seedOrg(tx, orgId, small, userId);
+      const ahead = new Date(NOW.getTime() + 5 * 60 * 60_000);
+      await tx
+        .update(simClock)
+        .set({ anchorSimAt: ahead, speed: 10, advancedTo: ahead, advancedAt: NOW })
+        .where(inOrg(simClock.orgId, orgId));
+      await seedOrg(tx, orgId, small, userId);
+      expect(await clockOf(tx, orgId)).toEqual(FRESH_CLOCK);
+    });
+  }, 30_000);
+
   test("seeding one organisation leaves another as it was", async () => {
     await withRollback(async (tx) => {
       const alpha = await createOrg(tx, { name: "Alpha" });
@@ -143,9 +188,18 @@ describe("seedOrg", () => {
         .where(inOrg(driver.orgId, beta.orgId))
         .orderBy(asc(driver.id));
 
+      const ahead = new Date(NOW.getTime() + 60 * 60_000);
+      await tx
+        .update(simClock)
+        .set({ anchorSimAt: ahead, speed: 10 })
+        .where(inOrg(simClock.orgId, beta.orgId));
+      const betaClock = await clockOf(tx, beta.orgId);
+
       await seedOrg(tx, alpha.orgId, small, alpha.userId);
       await seedOrg(tx, alpha.orgId, small, alpha.userId);
 
+      expect(await clockOf(tx, beta.orgId)).toEqual(betaClock);
+      expect(betaClock?.speed).toBe(10);
       expect(
         await tx
           .select({ id: job.id, token: job.trackingToken })
