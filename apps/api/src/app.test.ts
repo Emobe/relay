@@ -118,6 +118,7 @@ describe("OpenAPI", () => {
       "/events",
       "/health",
       "/jobs",
+      "/jobs/{id}",
       "/me",
       "/members",
       "/members/{id}",

@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./job-detail": "./src/job-detail.ts",
     "./job-list": "./src/job-list.ts",
     "./members": "./src/members.ts",
     "./migrate": "./src/migrate.ts",

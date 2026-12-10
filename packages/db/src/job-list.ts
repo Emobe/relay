@@ -55,6 +55,36 @@ export type JobList =
   // The driver filter names no driver of the organisation.
   | { found: false };
 
+// The columns of a JobSummary, from job left joined to driver on driverOfJob.
+export const summaryFields = {
+  id: job.id,
+  reference: job.reference,
+  customerName: job.customerName,
+  address: job.address,
+  postcode: job.postcode,
+  service: job.service,
+  day: job.day,
+  windowStartsAt: job.windowStartsAt,
+  windowEndsAt: job.windowEndsAt,
+  status: job.status,
+  failureReason: job.failureReason,
+  scheduledStopAt: job.scheduledStopAt,
+  driverId: job.driverId,
+  driverName: driver.name,
+};
+
+export const driverOfJob = and(eq(driver.orgId, job.orgId), eq(driver.id, job.driverId));
+
+type SummaryRow = Omit<JobSummary, "driver"> & {
+  driverId: string | null;
+  driverName: string | null;
+};
+
+export const toSummary = ({ driverId: id, driverName: name, ...rest }: SummaryRow): JobSummary => ({
+  ...rest,
+  driver: id === null || name === null ? null : { id, name },
+});
+
 // LIKE's wildcards and its escape character, matched as themselves.
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
@@ -94,24 +124,9 @@ export async function listJobs(
   const pattern = search === undefined ? undefined : contains(search);
 
   const rows = await db
-    .select({
-      id: job.id,
-      reference: job.reference,
-      customerName: job.customerName,
-      address: job.address,
-      postcode: job.postcode,
-      service: job.service,
-      day: job.day,
-      windowStartsAt: job.windowStartsAt,
-      windowEndsAt: job.windowEndsAt,
-      status: job.status,
-      failureReason: job.failureReason,
-      scheduledStopAt: job.scheduledStopAt,
-      driverId: job.driverId,
-      driverName: driver.name,
-    })
+    .select(summaryFields)
     .from(job)
-    .leftJoin(driver, and(eq(driver.orgId, job.orgId), eq(driver.id, job.driverId)))
+    .leftJoin(driver, driverOfJob)
     .where(
       inOrg(
         job.orgId,
@@ -133,10 +148,7 @@ export async function listJobs(
     // One more than a page, to tell whether another page follows.
     .limit(limit + 1);
 
-  const jobs = rows.slice(0, limit).map(({ driverId: id, driverName: name, ...rest }) => ({
-    ...rest,
-    driver: id === null || name === null ? null : { id, name },
-  }));
+  const jobs = rows.slice(0, limit).map(toSummary);
   const last = jobs.at(-1);
   const next =
     rows.length > limit && last !== undefined
