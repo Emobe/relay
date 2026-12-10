@@ -51,7 +51,7 @@ const InvalidRequest = z
   .object({ status: z.literal("invalid_request"), fields: z.array(z.string()) })
   .openapi("InvalidRequest");
 
-const invalid = json(InvalidRequest, "A field is missing or invalid; fields names each one");
+export const invalid = json(InvalidRequest, "A field is missing or invalid; fields names each one");
 const forbidden = json(
   status("ForbiddenOrigin", "forbidden_origin"),
   "The request came from a page on another origin",
