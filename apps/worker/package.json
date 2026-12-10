@@ -14,7 +14,9 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@relay/db": "workspace:*",
     "@relay/shared": "workspace:*",
+    "@relay/sim": "workspace:*",
     "bullmq": "6.7.10",
     "ioredis": "6.1.0",
     "zod": "4.6.7"

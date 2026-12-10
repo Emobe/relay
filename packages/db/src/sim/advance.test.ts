@@ -24,7 +24,7 @@ import {
 import { advanceOrg, applyChanges } from "./advance.ts";
 import { planSeed } from "../seed/plan.ts";
 import { seedOrg } from "../seed/write.ts";
-import { orgNow } from "./clock.ts";
+import { clockedOrgs, orgNow } from "./clock.ts";
 
 // Integration: needs the Compose Postgres (docker compose up -d --wait).
 
@@ -297,6 +297,63 @@ describe("advanceOrg", () => {
     });
   });
 
+  test("a new speed re-anchors the clock at its simulated now, without a jump", async () => {
+    await withRollback(async (tx) => {
+      const { org } = await vanWith(tx);
+      await advanceOrg(tx, org.orgId, { minIntervalMs: 0, wallNow: at("08:00:00") });
+
+      const fast = await advanceOrg(tx, org.orgId, {
+        minIntervalMs: 0,
+        speed: 10,
+        wallNow: at("08:01:00"),
+      });
+      expect(fast).toMatchObject({ skipped: false, simulatedAt: at("08:01:00") });
+      expect(await clockOf(tx, org.orgId)).toMatchObject({
+        anchorSimAt: at("08:01:00"),
+        anchorWallAt: at("08:01:00"),
+        speed: 10,
+      });
+      expect(await orgNow(tx, org.orgId, at("08:02:00"))).toEqual(at("08:11:00"));
+
+      // Slowing down goes on from where the fast clock got to, never back.
+      const slow = await advanceOrg(tx, org.orgId, {
+        minIntervalMs: 0,
+        speed: 1,
+        wallNow: at("08:02:00"),
+      });
+      expect(slow).toMatchObject({ skipped: false, simulatedAt: at("08:11:00") });
+      expect(await orgNow(tx, org.orgId, at("08:03:00"))).toEqual(at("08:12:00"));
+    });
+  });
+
+  test("the same speed leaves the clock's anchor alone", async () => {
+    await withRollback(async (tx) => {
+      const { org } = await vanWith(tx);
+      await advanceOrg(tx, org.orgId, { minIntervalMs: 0, wallNow: at("08:00:00") });
+      await advanceOrg(tx, org.orgId, { minIntervalMs: 0, speed: 1, wallNow: at("08:05:00") });
+      expect(await clockOf(tx, org.orgId)).toMatchObject({
+        anchorSimAt: at("08:00:00"),
+        anchorWallAt: at("08:00:00"),
+        speed: 1,
+        advancedTo: at("08:05:00"),
+      });
+    });
+  });
+
+  test("a skipped advance still takes the new speed", async () => {
+    await withRollback(async (tx) => {
+      const { org } = await vanWith(tx);
+      await advanceOrg(tx, org.orgId, { minIntervalMs: 0, wallNow: at("08:00:00") });
+      const result = await advanceOrg(tx, org.orgId, {
+        minIntervalMs: 30_000,
+        speed: 5,
+        wallNow: at("08:00:10"),
+      });
+      expect(result).toEqual({ skipped: true });
+      expect((await clockOf(tx, org.orgId))?.speed).toBe(5);
+    });
+  });
+
   test("an org with no clock runs on the wall clock", async () => {
     await withRollback(async (tx) => {
       const org = await createOrg(tx);
@@ -350,6 +407,20 @@ describe("advanceOrg", () => {
         },
       );
       expect(String(error)).toContain("T-ORPHAN");
+    });
+  });
+});
+
+describe("clockedOrgs", () => {
+  test("lists every org with a clock, and no org without one", async () => {
+    await withRollback(async (tx) => {
+      const { org: clocked } = await vanWith(tx, []);
+      await advanceOrg(tx, clocked.orgId, { minIntervalMs: 0 });
+      const unclocked = await createOrg(tx);
+
+      const orgs = await clockedOrgs(tx);
+      expect(orgs).toContain(clocked.orgId);
+      expect(orgs).not.toContain(unclocked.orgId);
     });
   });
 });

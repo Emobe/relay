@@ -1,19 +1,26 @@
-import { parseRealtimeMessage, type RealtimeMessage } from "@relay/shared/realtime";
+import {
+  ORG_CHANNEL_PATTERN,
+  orgIdFromChannel,
+  parseRealtimeMessage,
+  type RealtimeMessage,
+} from "@relay/shared/realtime";
 import { Redis } from "ioredis";
 
 export type Listener = (message: RealtimeMessage) => void;
 
 export interface Realtime {
-  // Returns the function that removes the listener again.
-  subscribe(listener: Listener): () => void;
+  // Listens for one organisation's stream: every system message, and the
+  // messages on that org's own channel only (invariant 2). Returns the
+  // function that removes the listener again.
+  subscribe(orgId: string, listener: Listener): () => void;
 }
 
 // One Redis subscriber per API process, however many browsers are connected.
-// Each open event stream is a listener in memory. ioredis resubscribes on its
-// own after Redis comes back.
-export function createRealtime(redisUrl: string, channel: string) {
+// Each open event stream is a listener in memory, kept under its org. ioredis
+// resubscribes on its own after Redis comes back.
+export function createRealtime(redisUrl: string, systemChannel: string) {
   const subscriber = new Redis(redisUrl);
-  const listeners = new Set<Listener>();
+  const listeners = new Map<string, Set<Listener>>();
 
   let down = false;
 
@@ -27,16 +34,36 @@ export function createRealtime(redisUrl: string, channel: string) {
     if (down) console.log("realtime: connected to redis again");
     down = false;
   });
-  subscriber.on("message", (from: string, raw: string) => {
-    if (from !== channel) return;
+
+  function parse(channel: string, raw: string) {
     const message = parseRealtimeMessage(raw);
     if (message === undefined) {
       console.error(`realtime: dropped an invalid message on "${channel}"`);
-      return;
     }
-    for (const listener of listeners) listener(message);
+    return message;
+  }
+
+  subscriber.on("message", (channel: string, raw: string) => {
+    if (channel !== systemChannel) return;
+    const message = parse(channel, raw);
+    if (message === undefined) return;
+    for (const forOrg of listeners.values()) for (const listener of forOrg) listener(message);
   });
-  const subscribed = subscriber.subscribe(channel).then(
+  // The org id comes from the channel name, so a message only ever reaches
+  // the streams of the org it was published for.
+  subscriber.on("pmessage", (_pattern: string, channel: string, raw: string) => {
+    const orgId = orgIdFromChannel(channel);
+    const forOrg = orgId === undefined ? undefined : listeners.get(orgId);
+    if (forOrg === undefined) return;
+    const message = parse(channel, raw);
+    if (message === undefined) return;
+    for (const listener of forOrg) listener(message);
+  });
+
+  const subscribed = Promise.all([
+    subscriber.subscribe(systemChannel),
+    subscriber.psubscribe(ORG_CHANNEL_PATTERN),
+  ]).then(
     () => undefined,
     (error: unknown) => {
       console.error("realtime: subscribe failed:", error instanceof Error ? error.message : error);
@@ -44,18 +71,24 @@ export function createRealtime(redisUrl: string, channel: string) {
   );
 
   const realtime: Realtime = {
-    subscribe(listener) {
-      listeners.add(listener);
+    subscribe(orgId, listener) {
+      let forOrg = listeners.get(orgId);
+      if (forOrg === undefined) {
+        forOrg = new Set();
+        listeners.set(orgId, forOrg);
+      }
+      forOrg.add(listener);
       return () => {
-        listeners.delete(listener);
+        forOrg.delete(listener);
+        if (forOrg.size === 0) listeners.delete(orgId);
       };
     },
   };
 
   return {
     realtime,
-    // Settles once Redis has answered the subscribe. Tests wait on it so they
-    // do not publish before anyone is listening.
+    // Settles once Redis has answered both subscribes. Tests wait on it so
+    // they do not publish before anyone is listening.
     subscribed,
     close: async () => {
       listeners.clear();

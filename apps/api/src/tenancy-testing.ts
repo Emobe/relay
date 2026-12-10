@@ -19,11 +19,16 @@ const pings: Pings = {
   enqueue: () => Promise.reject(new Error("not used")),
   get: () => Promise.resolve(undefined),
 };
-const realtime: Realtime = { subscribe: () => () => undefined };
+const noRealtime: Realtime = { subscribe: () => () => undefined };
 
 export const TEST_SECRET = "test-only-secret-at-least-32-characters";
 
-export function appFor(accounts: Accounts, db: Database, catchUp: CatchUp = noCatchUp) {
+export function appFor(
+  accounts: Accounts,
+  db: Database,
+  catchUp: CatchUp = noCatchUp,
+  realtime: Realtime = noRealtime,
+) {
   return createApp({
     checks: { database: up, redis: up },
     pings,
@@ -46,9 +51,9 @@ export const testDemo: DemoAccount = {
 };
 
 // The app with Better Auth and every route on db.
-export function appOn(db: Database, catchUp: CatchUp = noCatchUp) {
+export function appOn(db: Database, catchUp: CatchUp = noCatchUp, realtime?: Realtime) {
   const auth = createAuth({ db, webOrigin: WEB_ORIGIN, secret: TEST_SECRET });
-  return appFor(createAccounts(auth, db, testDemo), db, catchUp);
+  return appFor(createAccounts(auth, db, testDemo), db, catchUp, realtime);
 }
 
 export type App = ReturnType<typeof appOn>;
