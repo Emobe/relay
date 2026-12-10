@@ -1,14 +1,14 @@
 # Next
 
 State: ready
-Item: 5.2 Get one job with its events and proof of delivery.
+Item: 5.3 Dispatcher actions: assign, unassign and cancel through the state machine, 409 on a refused move, idempotency key. Assigning schedules the job at the end of the van's remaining stops.
 Branch: none
 Stacking: off
 
 ## Where to resume
 
-1. 5.1 (list jobs) is approved (owner, 2026-12-10, PR #36). Merge PR #36 before cutting 5.2's branch from master.
-2. 5.2 adds `GET /jobs/{id}` beside 5.1's route in `apps/api/src/jobs.ts`: mount the session check and the hosted catch-up on `/jobs/*` (5.1 mounts them on `/jobs` only), return the job with its events in order (time, type, actor, failure reason, and the dispatcher's name for a dispatcher event, never a user id) and proof of delivery when present. Another org's job and an unknown id get the same 404 (`expectTenantIsolated`). Whether the tracking token or link belongs in the response is a call to make against PRODUCT.md and invariant 8.
+1. 5.2 (get one job) is approved (owner, 2026-12-10, PR #37). Merge PR #37 before cutting 5.3's branch from master.
+2. 5.3 is the first org-scoped write: each route ships the tenant isolation test with its method and body (`expectTenantIsolated`), and writes the job and its event in one transaction through `transition()` as "dispatcher" (invariant 4). ADR 0005 (Scheduling) fixes the stop time and when an assign is refused with a 409, and leaves the code to 5.3; `occurredAt` is the org's simulated now (`orgNow`), not the wall clock. To settle in the plan: whether the write takes the clock row lock (`lockClock`) so it cannot overlap an advance; where the idempotency key is kept (Postgres, not Redis: invariant 6), which is likely a migration. Optional owner call before it: job events do not record which driver an assign was for (STATUS.md Findings).
 3. Hosted check for 4.5 (STATUS.md Not tested): the first catch-up's duration after a night asleep from Render's logs, and the duplicate event query on Neon. Since 4.7 the nightly reset also writes the clock and tomorrow's jobs.
 4. Open owner call: the slow van pace (STATUS.md Findings). At ADR 0005's 1.25 to 1.5 a slow van ends 83 to 195 minutes late; `SLOW_PACE` in `packages/sim/src/van-day.ts` can be tuned without a new ADR. It now shapes the seeded history too.
 5. Not run for 4.6: the Compose app profile, because the native Postgres holds 5432. The migrate script fails natively on Windows (STATUS.md Findings); run it from a container until it is fixed.
