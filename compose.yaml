@@ -119,10 +119,17 @@ services:
       dockerfile: apps/worker/Dockerfile
       platforms: [linux/amd64]
     restart: unless-stopped
-    environment: *app-env
+    environment:
+      <<: *app-env
+      # How fast the simulation runs, 1 to 60. Run with SIM_SPEED=10 to change it.
+      SIM_SPEED: ${SIM_SPEED:-1}
     depends_on:
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
   web:
     profiles: [app]

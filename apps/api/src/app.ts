@@ -112,8 +112,11 @@ const eventsRoute = createRoute({
   security: [{ session: [] }],
   description:
     'Server-Sent Events. Sends a `heartbeat` event with data `{ "sentAt": <ISO datetime> }` ' +
-    "each time the worker publishes one, about every 3 seconds, and a keep-alive comment " +
-    "every 5 seconds. Reconnect after 3 seconds if the stream drops.",
+    "each time the worker publishes one, about every 3 seconds. Locally, when the simulation " +
+    "moves the signed-in organisation's jobs on, sends a `jobs` event with data " +
+    '`{ "simulatedAt": <ISO datetime>, "jobs": [{ "id": <uuid>, "status": <job status> }] }`, ' +
+    "only to that organisation's streams. A keep-alive comment goes out every 5 seconds. " +
+    "Reconnect after 3 seconds if the stream drops.",
   responses: {
     200: {
       content: { "text/event-stream": { schema: z.string() } },
@@ -243,7 +246,8 @@ export function createApp({
   // spec and served by a plain handler.
   app.openAPIRegistry.registerPath(eventsRoute);
   app.get("/events", requireSession(accounts), (c) => {
-    const res = streamSSE(c, (stream) => streamEvents(stream, realtime));
+    const { orgId } = c.get("principal");
+    const res = streamSSE(c, (stream) => streamEvents(stream, realtime, orgId));
     // no-transform keeps compression from buffering the stream, and
     // X-Accel-Buffering does the same for nginx-style proxies.
     res.headers.set("Cache-Control", "no-cache, no-transform");

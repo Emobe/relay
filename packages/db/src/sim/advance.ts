@@ -5,7 +5,7 @@ import { and, eq, exists, inArray, lte, max, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
 import { job, jobEvent, shift, simClock, vehicle } from "../schema/index.ts";
-import { lockClock } from "./clock.ts";
+import { lockClock, setSpeed } from "./clock.ts";
 
 // Applies the simulation to one organisation (ADR 0005, Applying it). The pure
 // core in @relay/sim decides what each van has done by the org's simulated
@@ -30,6 +30,9 @@ export type AdvanceResult =
 export interface AdvanceOptions {
   // Skip if the org was advanced less than this long ago, in wall time.
   minIntervalMs: number;
+  // The speed the org's clock should run at. A clock at another speed is
+  // re-anchored at its current simulated time, so it never jumps or goes back.
+  speed?: number;
   wallNow?: Date;
 }
 
@@ -266,10 +269,11 @@ export async function applyChanges(
 export function advanceOrg(
   db: Database,
   orgId: OrgId,
-  { minIntervalMs, wallNow = new Date() }: AdvanceOptions,
+  { minIntervalMs, speed, wallNow = new Date() }: AdvanceOptions,
 ): Promise<AdvanceResult> {
   return db.transaction(async (tx): Promise<AdvanceResult> => {
-    const clock = await lockClock(tx, orgId, wallNow);
+    const locked = await lockClock(tx, orgId, wallNow);
+    const clock = speed === undefined ? locked : await setSpeed(tx, orgId, locked, speed, wallNow);
     if (
       clock.advancedAt !== null &&
       wallNow.getTime() - clock.advancedAt.getTime() < minIntervalMs

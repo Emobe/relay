@@ -1,6 +1,9 @@
-import { testDb } from "@relay/db/testing";
+import type { Database } from "@relay/db/client";
+import { findMembership } from "@relay/db/members";
+import { user } from "@relay/db/schema";
+import { testDb, withRollback } from "@relay/db/testing";
 import { afterAll, describe, expect, jest, test } from "bun:test";
-import type { RealtimeMessage } from "@relay/shared/realtime";
+import { orgChannel, type RealtimeMessage } from "@relay/shared/realtime";
 import { startHeartbeat } from "@relay/worker/heartbeat";
 import { Redis } from "ioredis";
 import { createApp } from "./app.ts";
@@ -8,7 +11,8 @@ import type { Check } from "./checks.ts";
 import { KEEP_ALIVE_MS } from "./events.ts";
 import type { Pings } from "./pings.ts";
 import { createRealtime, type Listener, type Realtime } from "./realtime.ts";
-import { noCatchUp, signedIn, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
+import { ana, type App, appOn, ben, send, signUp } from "./tenancy-testing.ts";
+import { noCatchUp, principal, signedIn, signedOut, RELEASE, WEB_ORIGIN } from "./testing.ts";
 
 const up: Check = () => Promise.resolve();
 const checks = { database: up, redis: up };
@@ -18,10 +22,11 @@ const pings: Pings = {
 };
 
 function fakeRealtime() {
-  const listeners = new Set<Listener>();
+  // Each listener, and the org it listens for.
+  const listeners = new Map<Listener, string>();
   const realtime: Realtime = {
-    subscribe(listener) {
-      listeners.add(listener);
+    subscribe(orgId, listener) {
+      listeners.set(listener, orgId);
       return () => {
         listeners.delete(listener);
       };
@@ -31,9 +36,26 @@ function fakeRealtime() {
     realtime,
     listeners,
     emit(message: RealtimeMessage) {
-      for (const listener of listeners) listener(message);
+      for (const listener of listeners.keys()) listener(message);
     },
   };
+}
+
+// A stream opened by a signed-in user of the app.
+async function openAs(app: App, cookie: string) {
+  const res = await send(app, "GET", "/events", { cookie });
+  expect(res.status).toBe(200);
+  if (res.body === null) throw new Error("no body");
+  return res.body.pipeThrough(new TextDecoderStream()).getReader();
+}
+
+// The org a signed-up user belongs to. Filtered here: apps/api reaches the
+// tables only through @relay/db.
+async function orgOf(db: Database, email: string) {
+  const found = (await db.select().from(user)).find((row) => row.email === email);
+  const membership = found === undefined ? undefined : await findMembership(db, found.id);
+  if (membership === undefined) throw new Error(`no membership for ${email}`);
+  return membership.orgId;
 }
 
 async function open(realtime: Realtime) {
@@ -108,11 +130,23 @@ describe("GET /events", () => {
     await reader.cancel();
   });
 
-  test("stops listening once the client goes away", async () => {
+  test("sends job changes as a jobs event with only their data", async () => {
     const hub = fakeRealtime();
     const { reader } = await open(hub.realtime);
     await readUntil(reader, ": connected\n\n");
-    expect(hub.listeners.size).toBe(1);
+
+    const jobs = [{ id: "11111111-1111-4111-8111-111111111111", status: "delivered" as const }];
+    hub.emit({ event: "jobs", data: { simulatedAt: sentAt, jobs } });
+    const frame = await readUntil(reader, "\n\n");
+    expect(frame).toBe(`event: jobs\ndata: ${JSON.stringify({ simulatedAt: sentAt, jobs })}\n\n`);
+    await reader.cancel();
+  });
+
+  test("listens for the signed-in user's org, and stops once the client goes away", async () => {
+    const hub = fakeRealtime();
+    const { reader } = await open(hub.realtime);
+    await readUntil(reader, ": connected\n\n");
+    expect([...hub.listeners.values()]).toEqual([principal.orgId]);
 
     await reader.cancel();
     await Bun.sleep(10);
@@ -133,9 +167,10 @@ describe("GET /events", () => {
   });
 });
 
-// Integration: needs the Compose Redis (docker compose up -d --wait). Each run
-// uses its own channel, so the dev worker's heartbeats never reach this test.
-describe("heartbeat round trip against the Compose Redis", () => {
+// Integration: needs the Compose Redis and Postgres (docker compose up -d
+// --wait). Each run uses its own system channel and newly signed-up orgs, so
+// the dev worker's messages never reach these tests.
+describe("realtime against the Compose Redis", () => {
   const redisUrl = process.env["REDIS_URL"] ?? "";
   const channel = `realtime-test-${crypto.randomUUID()}`;
   const subscriber = createRealtime(redisUrl, channel);
@@ -167,7 +202,9 @@ describe("heartbeat round trip against the Compose Redis", () => {
   test("drops a malformed publish instead of forwarding it", async () => {
     await subscriber.subscribed;
     const seen: RealtimeMessage[] = [];
-    const unsubscribe = subscriber.realtime.subscribe((message) => seen.push(message));
+    const unsubscribe = subscriber.realtime.subscribe(principal.orgId, (message) =>
+      seen.push(message),
+    );
     try {
       await publisher.publish(channel, JSON.stringify({ event: "heartbeat", data: { orgId: 1 } }));
       await publisher.publish(channel, "not json");
@@ -177,5 +214,37 @@ describe("heartbeat round trip against the Compose Redis", () => {
     } finally {
       unsubscribe();
     }
+  });
+
+  // The tenant isolation test for /events (invariant 2, ADR 0005). Both
+  // streams share one subscriber, which delivers in publish order, so a
+  // heartbeat published after the job change marks the point by which Ben's
+  // stream would have had Ana's message.
+  test("a job change on an org's channel reaches only that org's streams", async () => {
+    await subscriber.subscribed;
+    await withRollback(async (tx) => {
+      const app = appOn(tx, noCatchUp, subscriber.realtime);
+      const anaStream = await openAs(app, await signUp(app, ana));
+      const benStream = await openAs(app, await signUp(app, ben));
+      try {
+        await readUntil(anaStream, ": connected\n\n");
+        await readUntil(benStream, ": connected\n\n");
+
+        const anaOrg = await orgOf(tx, ana.email);
+        const jobs = [{ id: crypto.randomUUID(), status: "picked_up" }];
+        const data = JSON.stringify({ simulatedAt: sentAt, jobs });
+        await publisher.publish(orgChannel(anaOrg), `{"event":"jobs","data":${data}}`);
+        await publisher.publish(channel, JSON.stringify({ event: "heartbeat", data: { sentAt } }));
+
+        const anaText = await readUntil(anaStream, "event: heartbeat\n");
+        expect(anaText).toContain(`event: jobs\ndata: ${data}\n\n`);
+        expect(anaText).not.toContain(anaOrg);
+
+        const benText = await readUntil(benStream, "event: heartbeat\n");
+        expect(benText).not.toContain("event: jobs");
+      } finally {
+        await Promise.all([anaStream.cancel(), benStream.cancel()]);
+      }
+    });
   });
 });
