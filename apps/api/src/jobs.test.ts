@@ -40,6 +40,18 @@ interface JobBody {
   driver: { id: string; name: string } | null;
 }
 
+interface DetailBody extends JobBody {
+  failureReason: string | null;
+  proofOfDelivery: { recipientName: string; signature: string } | null;
+  events: {
+    type: string;
+    occurredAt: string;
+    actor: string;
+    dispatcherName: string | null;
+    failureReason: string | null;
+  }[];
+}
+
 interface ListBody {
   jobs: JobBody[];
   nextCursor: string | null;
@@ -69,6 +81,25 @@ async function listOf(app: App, cookie: string, query = ""): Promise<ListBody> {
   const res = await send(app, "GET", `/jobs${query}`, { cookie });
   expect(res.status).toBe(200);
   return (await res.json()) as ListBody;
+}
+
+async function detailOf(app: App, cookie: string, id: string): Promise<DetailBody> {
+  const res = await send(app, "GET", `/jobs/${id}`, { cookie });
+  expect(res.status).toBe(200);
+  return (await res.json()) as DetailBody;
+}
+
+// The job's creation at 05:00 and its assignment by the user at 06:00 on DAY.
+async function createdAndAssigned(tx: Tx, orgId: OrgId, jobId: string, userId: string) {
+  await createJobEvent(tx, { orgId, jobId, occurredAt: new Date(`${DAY}T05:00:00Z`) });
+  await createJobEvent(tx, {
+    orgId,
+    jobId,
+    type: "assign",
+    actor: "dispatcher",
+    actorUserId: userId,
+    occurredAt: new Date(`${DAY}T06:00:00Z`),
+  });
 }
 
 const ids = (body: ListBody) => body.jobs.map((row) => row.id).sort();
@@ -250,19 +281,195 @@ describe("GET /jobs catch-up", () => {
       // Assigned at 06:00 with a stop at 10:00: finished by noon.
       const { driverId } = await createShift(tx, { orgId });
       const row = await createJob(tx, { orgId, ...onVan(driverId) });
-      await createJobEvent(tx, { orgId, jobId: row.id, occurredAt: new Date(`${DAY}T05:00:00Z`) });
-      await createJobEvent(tx, {
-        orgId,
-        jobId: row.id,
-        type: "assign",
-        actor: "dispatcher",
-        actorUserId: userId,
-        occurredAt: new Date(`${DAY}T06:00:00Z`),
-      });
+      await createdAndAssigned(tx, orgId, row.id, userId);
 
       const [listed] = (await listOf(app, cookie)).jobs;
       expect(listed?.id).toBe(row.id);
       expect(["delivered", "failed"]).toContain(listed?.status ?? "");
+    });
+  });
+});
+
+describe("GET /jobs/{id}", () => {
+  test("shows the job with its history and proof of delivery", async () => {
+    await withRollback(async (tx) => {
+      const app = appOn(tx);
+      const cookie = await signUp(app, ana);
+      const { orgId, userId } = await orgOf(tx, ana);
+      const { driverId } = await createShift(tx, { orgId });
+      const row = await createJob(tx, {
+        orgId,
+        ...onVan(driverId),
+        status: "delivered",
+        podRecipientName: "Rosa Lumb",
+        podSignature: "M10 17 L46 38",
+      });
+      await createdAndAssigned(tx, orgId, row.id, userId);
+      await createJobEvent(tx, {
+        orgId,
+        jobId: row.id,
+        type: "deliver",
+        occurredAt: new Date(`${DAY}T10:03:00Z`),
+      });
+
+      const body: unknown = await detailOf(app, cookie, row.id);
+      expect(body).toEqual({
+        id: row.id,
+        reference: row.reference,
+        customerName: "Test Customer",
+        address: "2 Test Road, Leeds",
+        postcode: "LS6 2AA",
+        service: "standard",
+        day: DAY,
+        windowStartsAt: `${DAY}T09:00:00.000Z`,
+        windowEndsAt: `${DAY}T12:00:00.000Z`,
+        status: "delivered",
+        failureReason: null,
+        scheduledStopAt: `${DAY}T10:00:00.000Z`,
+        driver: { id: driverId, name: "Test Driver" },
+        proofOfDelivery: { recipientName: "Rosa Lumb", signature: "M10 17 L46 38" },
+        events: [
+          {
+            type: "create",
+            occurredAt: `${DAY}T05:00:00.000Z`,
+            actor: "system",
+            dispatcherName: null,
+            failureReason: null,
+          },
+          {
+            type: "assign",
+            occurredAt: `${DAY}T06:00:00.000Z`,
+            actor: "dispatcher",
+            dispatcherName: ana.name,
+            failureReason: null,
+          },
+          {
+            type: "deliver",
+            occurredAt: `${DAY}T10:03:00.000Z`,
+            actor: "system",
+            dispatcherName: null,
+            failureReason: null,
+          },
+        ],
+      });
+    });
+  });
+
+  test("a job nobody has taken has no driver and no proof", async () => {
+    await withRollback(async (tx) => {
+      const app = appOn(tx);
+      const cookie = await signUp(app, ana);
+      const { orgId } = await orgOf(tx, ana);
+      const { waiting } = await twoJobs(tx, orgId);
+
+      const body = await detailOf(app, cookie, waiting.id);
+      expect(body.status).toBe("created");
+      expect(body.driver).toBeNull();
+      expect(body.proofOfDelivery).toBeNull();
+    });
+  });
+
+  test("is 401 without a session, before any check of the id", async () => {
+    await withRollback(async (tx) => {
+      const app = appOn(tx);
+      for (const id of [UNKNOWN_ID, "nope"]) {
+        const res = await send(app, "GET", `/jobs/${id}`);
+        expect(res.status).toBe(401);
+        expect(await res.json()).toEqual({ status: "unauthenticated" });
+      }
+    });
+  });
+
+  test("is 400 for an id that is not a uuid, and 404 for one that exists nowhere", async () => {
+    await withRollback(async (tx) => {
+      const app = appOn(tx);
+      const cookie = await signUp(app, ana);
+
+      const invalid = await send(app, "GET", "/jobs/nope", { cookie });
+      expect(invalid.status).toBe(400);
+      expect(await invalid.json()).toEqual({ status: "invalid_request", fields: ["id"] });
+
+      const missing = await send(app, "GET", `/jobs/${UNKNOWN_ID}`, { cookie });
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ status: "not_found" });
+    });
+  });
+
+  test("another organisation's job is a 404, the same as an unknown one", async () => {
+    await withRollback(async (tx) => {
+      const { app, alpha, beta } = await twoOrgs(tx);
+      const { onTheVan } = await twoJobs(tx, (await orgOf(tx, ana)).orgId);
+      await expectTenantIsolated(app, {
+        path: `/jobs/${onTheVan.id}`,
+        missingPath: `/jobs/${UNKNOWN_ID}`,
+        owner: alpha,
+        other: beta,
+      });
+    });
+  });
+
+  test("carries no org id, user id, tracking token or internal field names (invariant 8)", async () => {
+    await withRollback(async (tx) => {
+      const app = appOn(tx);
+      const cookie = await signUp(app, ana);
+      const { orgId, userId } = await orgOf(tx, ana);
+      const { onTheVan } = await twoJobs(tx, orgId);
+      await createdAndAssigned(tx, orgId, onTheVan.id, userId);
+      const res = await send(app, "GET", `/jobs/${onTheVan.id}`, { cookie });
+      const text = await res.text();
+
+      for (const hidden of [
+        "orgId",
+        "org_id",
+        "actorUserId",
+        "jobId",
+        "tracking",
+        "token",
+        "createdAt",
+        "updatedAt",
+      ]) {
+        expect(text).not.toContain(hidden);
+      }
+      expect(text).toContain(ana.name);
+      expect(text).not.toContain(ana.email);
+      expect(text).not.toContain(orgId);
+      expect(text).not.toContain(userId);
+      expect(text).not.toContain(onTheVan.trackingToken);
+    });
+  });
+
+  test("catches nothing up without a session", async () => {
+    const { calls, catchUp } = recording();
+    const res = await appFor(signedOut, {} as Database, catchUp).request(`/jobs/${UNKNOWN_ID}`);
+    expect(res.status).toBe(401);
+    expect(calls).toEqual([]);
+  });
+
+  test("shows what the simulation has done since the job was last read", async () => {
+    spyOn(console, "log").mockImplementation(() => undefined);
+    await withRollback(async (tx) => {
+      const noon = new Date(`${DAY}T12:00:00Z`);
+      const catchUp: CatchUp = {
+        run: async (orgId) => {
+          await advanceOrg(tx, orgId, { minIntervalMs: 0, wallNow: noon });
+        },
+      };
+      const app = appOn(tx, catchUp);
+      const cookie = await signUp(app, ana);
+      const { orgId, userId } = await orgOf(tx, ana);
+      const { driverId } = await createShift(tx, { orgId });
+      const row = await createJob(tx, { orgId, ...onVan(driverId) });
+      await createdAndAssigned(tx, orgId, row.id, userId);
+
+      const body = await detailOf(app, cookie, row.id);
+      const types = body.events.map((event) => event.type);
+      expect(types.slice(0, 4)).toEqual(["create", "assign", "pick_up", "start_delivery"]);
+      // The outcome depends on the random reference: both agree with the job.
+      const last = body.events.at(-1);
+      expect(types).toHaveLength(5);
+      expect(last?.type).toBe(body.status === "failed" ? "fail" : "deliver");
+      expect(last?.failureReason).toBe(body.failureReason);
+      expect(body.proofOfDelivery === null).toBe(body.status === "failed");
     });
   });
 });

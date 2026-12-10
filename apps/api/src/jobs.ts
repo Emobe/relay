@@ -1,16 +1,23 @@
 import { createRoute, type OpenAPIHono, z } from "@hono/zod-openapi";
 import type { Database } from "@relay/db/client";
+import { findJob, type JobDetail as JobDetailRow } from "@relay/db/job-detail";
 import { type JobKey, type JobSummary as JobRow, listJobs, TODAY } from "@relay/db/job-list";
-import { FAILURE_REASONS, JOB_SERVICES, JOB_STATUSES } from "@relay/shared/jobs";
+import {
+  ACTORS,
+  FAILURE_REASONS,
+  JOB_EVENT_TYPES,
+  JOB_SERVICES,
+  JOB_STATUSES,
+} from "@relay/shared/jobs";
 import type { AppEnv } from "./app-env.ts";
 import type { Accounts } from "./auth/accounts.ts";
 import { invalid, json, notFound, unauthenticated } from "./auth/routes.ts";
 import { requireSession } from "./auth/session.ts";
 import { type CatchUp, catchUpOrg } from "./catch-up.ts";
 
-// The signed-in user's organisation's jobs (roadmap 5.1). The organisation
+// The signed-in user's organisation's jobs (roadmap 5.1, 5.2). The organisation
 // comes from the session only (ADR 0003, invariant 2), and the simulation is
-// caught up first, so the list shows the jobs as they are now (ADR 0005).
+// caught up first, so the jobs show as they are now (ADR 0005).
 
 const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 200;
@@ -79,6 +86,35 @@ const JobList = z
   })
   .openapi("JobList");
 
+const ProofOfDelivery = z
+  .object({
+    recipientName: z.string(),
+    signature: z.string().openapi({
+      description: "The path data (d) of an SVG path in a 200 by 60 box",
+      example: "M10 17 L46 38 L82 10",
+    }),
+  })
+  .openapi("ProofOfDelivery");
+
+const JobEvent = z
+  .object({
+    type: z.enum(JOB_EVENT_TYPES),
+    occurredAt: z.iso.datetime(),
+    actor: z.enum(ACTORS).openapi({ description: "system is the simulation" }),
+    dispatcherName: z.string().nullable().openapi({
+      description: "Who did it, when the actor is a dispatcher",
+    }),
+    failureReason: z.enum(FAILURE_REASONS).nullable(),
+  })
+  .openapi("JobEvent");
+
+const JobDetail = JobSummary.extend({
+  proofOfDelivery: ProofOfDelivery.nullable().openapi({
+    description: "Only on a delivered job",
+  }),
+  events: z.array(JobEvent).openapi({ description: "Everything that happened, oldest first" }),
+}).openapi("JobDetail");
+
 const listRoute = createRoute({
   method: "get",
   path: "/jobs",
@@ -94,6 +130,23 @@ const listRoute = createRoute({
     400: invalid,
     401: unauthenticated,
     404: notFound("driverId names no driver in your organisation"),
+  },
+});
+
+const getRoute = createRoute({
+  method: "get",
+  path: "/jobs/{id}",
+  tags: ["Jobs"],
+  summary: "Get a job",
+  description:
+    "One job of the signed-in user's organisation, with its history and proof of delivery.",
+  security: [{ session: [] }],
+  request: { params: z.object({ id: z.uuid() }) },
+  responses: {
+    200: json(JobDetail, "The job"),
+    400: invalid,
+    401: unauthenticated,
+    404: notFound("No job with this id in your organisation"),
   },
 });
 
@@ -136,6 +189,22 @@ function toJob(row: JobRow): z.infer<typeof JobSummary> {
   };
 }
 
+function toJobDetail(row: JobDetailRow): z.infer<typeof JobDetail> {
+  const proof = row.proofOfDelivery;
+  return {
+    ...toJob(row),
+    proofOfDelivery:
+      proof === null ? null : { recipientName: proof.recipientName, signature: proof.signature },
+    events: row.events.map((event) => ({
+      type: event.type,
+      occurredAt: event.occurredAt.toISOString(),
+      actor: event.actor,
+      dispatcherName: event.dispatcherName,
+      failureReason: event.failureReason,
+    })),
+  };
+}
+
 const Statuses = z.array(z.enum(JOB_STATUSES));
 
 export function registerJobRoutes(
@@ -144,7 +213,8 @@ export function registerJobRoutes(
   catchUp: CatchUp,
   db: Database,
 ) {
-  app.use("/jobs", requireSession(accounts), catchUpOrg(catchUp));
+  // Matches /jobs itself too.
+  app.use("/jobs/*", requireSession(accounts), catchUpOrg(catchUp));
 
   app.openapi(listRoute, async (c) => {
     const { status, driverId, day, search, cursor, limit } = c.req.valid("query");
@@ -163,5 +233,11 @@ export function registerJobRoutes(
     if (!result.found) return c.json({ status: "not_found" as const }, 404);
     const nextCursor = result.next === undefined ? null : encodeCursor(result.next);
     return c.json({ jobs: result.jobs.map(toJob), nextCursor }, 200);
+  });
+
+  app.openapi(getRoute, async (c) => {
+    const row = await findJob(db, c.get("principal").orgId, c.req.valid("param").id);
+    if (row === undefined) return c.json({ status: "not_found" as const }, 404);
+    return c.json(toJobDetail(row), 200);
   });
 }
