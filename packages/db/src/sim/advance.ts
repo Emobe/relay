@@ -5,7 +5,7 @@ import { and, eq, exists, inArray, lte, max, or, sql } from "drizzle-orm";
 import type { Database } from "../client.ts";
 import { inOrg, type OrgId } from "../org-scope.ts";
 import { job, jobEvent, shift, simClock, vehicle } from "../schema/index.ts";
-import { lockClock, setSpeed } from "./clock.ts";
+import { lockClock, setSpeed, type SimClock } from "./clock.ts";
 
 // Applies the simulation to one organisation (ADR 0005, Applying it). The pure
 // core in @relay/sim decides what each van has done by the org's simulated
@@ -24,8 +24,12 @@ export interface JobChange {
   at: Date;
 }
 
-export type AdvanceResult =
-  { skipped: true } | { skipped: false; simulatedAt: Date; changes: JobChange[] };
+export interface Advanced {
+  simulatedAt: Date;
+  changes: JobChange[];
+}
+
+export type AdvanceResult = { skipped: true } | ({ skipped: false } & Advanced);
 
 export interface AdvanceOptions {
   // Skip if the org was advanced less than this long ago, in wall time.
@@ -263,6 +267,23 @@ export async function applyChanges(
   }));
 }
 
+// Advances the org to its simulated now, in the caller's transaction, which
+// already holds the org's clock row.
+export async function advanceLocked(
+  tx: Database,
+  orgId: OrgId,
+  clock: SimClock,
+  wallNow: Date,
+): Promise<Advanced> {
+  const at = simulatedAt(clock, wallNow);
+  const changes = await applyChanges(tx, orgId, planChanges(await loadVans(tx, orgId, at), at));
+  await tx
+    .update(simClock)
+    .set({ advancedTo: at, advancedAt: wallNow })
+    .where(inOrg(simClock.orgId, orgId));
+  return { simulatedAt: at, changes };
+}
+
 // Advances the org to its simulated now, in one transaction that holds the
 // org's clock row, so two advances never overlap and the second sees the
 // first's work.
@@ -280,12 +301,6 @@ export function advanceOrg(
     ) {
       return { skipped: true };
     }
-    const at = simulatedAt(clock, wallNow);
-    const changes = await applyChanges(tx, orgId, planChanges(await loadVans(tx, orgId, at), at));
-    await tx
-      .update(simClock)
-      .set({ advancedTo: at, advancedAt: wallNow })
-      .where(inOrg(simClock.orgId, orgId));
-    return { skipped: false, simulatedAt: at, changes };
+    return { skipped: false, ...(await advanceLocked(tx, orgId, clock, wallNow)) };
   });
 }

@@ -103,7 +103,7 @@ function afterKey({ day, windowStartsAt, id }: JobKey): SQL | undefined {
   );
 }
 
-async function hasDriver(db: Database, orgId: OrgId, driverId: string): Promise<boolean> {
+export async function hasDriver(db: Database, orgId: OrgId, driverId: string): Promise<boolean> {
   const rows = await db
     .select({ id: driver.id })
     .from(driver)

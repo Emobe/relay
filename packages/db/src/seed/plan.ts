@@ -30,6 +30,10 @@ const LAST_SHIFT_STARTS = 16 * 60;
 // Loading at the depot (where every job is picked up) and the drive back.
 const LOADING_MINUTES = 45;
 const RETURN_MINUTES = 30;
+// Left free before the drive back, so a dispatcher can add jobs to a van: one
+// added goes a gap after its last stop, and is refused once the drive back is
+// due (ADR 0005, Scheduling).
+export const SPARE_MINUTES = 90;
 // A Standard window is the shift's first or second half.
 const HALF_SHIFT_MINUTES = SHIFT_MINUTES / 2;
 
@@ -139,10 +143,10 @@ function windowFor(service: JobService, shift: PlannedShift, stopAt: Date, midni
     : { windowStartsAt: half, windowEndsAt: shift.endsAt };
 }
 
-// The times a van's stops fall at: evenly spread between loading and the
-// drive back, in route order.
+// The times a van's stops fall at: evenly spread between loading and the spare
+// time at the end, in route order.
 function stopTimes(shift: PlannedShift, count: number): Date[] {
-  const span = SHIFT_MINUTES - LOADING_MINUTES - RETURN_MINUTES;
+  const span = SHIFT_MINUTES - LOADING_MINUTES - SPARE_MINUTES - RETURN_MINUTES;
   return Array.from({ length: count }, (_, index) =>
     minutesAfter(shift.startsAt, Math.round(LOADING_MINUTES + ((index + 0.5) * span) / count)),
   );

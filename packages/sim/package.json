@@ -9,6 +9,7 @@
     "./position": "./src/position.ts",
     "./random": "./src/random.ts",
     "./routes": "./src/routes.ts",
+    "./schedule": "./src/schedule.ts",
     "./van-day": "./src/van-day.ts"
   },
   "scripts": {

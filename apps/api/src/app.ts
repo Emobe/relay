@@ -10,6 +10,7 @@ import { requireSession } from "./auth/session.ts";
 import type { CatchUp } from "./catch-up.ts";
 import { type Check, withTimeout } from "./checks.ts";
 import { streamEvents } from "./events.ts";
+import { registerJobActionRoutes } from "./job-actions.ts";
 import { registerJobRoutes } from "./jobs.ts";
 import { registerMemberRoutes } from "./members.ts";
 import type { Pings } from "./pings.ts";
@@ -259,6 +260,7 @@ export function createApp({
   registerAuthRoutes(app, accounts, catchUp);
   registerMemberRoutes(app, accounts, db);
   registerJobRoutes(app, accounts, catchUp, db);
+  registerJobActionRoutes(app, db);
 
   app.doc31("/openapi.json", {
     openapi: "3.1.0",

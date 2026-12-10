@@ -3,6 +3,7 @@ import { type JobStatus, transition } from "@relay/shared/jobs";
 import { NOMINAL_STOP_MINUTES, stopDraw } from "@relay/sim/outcome";
 import { SEED } from "@relay/sim/random";
 import { loadRoutes, metresBetween, pointAlong } from "@relay/sim/routes";
+import { nextStopAt } from "@relay/sim/schedule";
 import { addDays, leedsDay, leedsMidnight } from "./leeds-time.ts";
 import { DAYS_AHEAD, HISTORY_DAYS, type PlannedJob, planSeed, VAN_COUNT } from "./plan.ts";
 
@@ -230,6 +231,17 @@ describe("the rows the schema checks", () => {
       const shift = plan.shifts.find((s) => s.van === job.van && s.day === job.day);
       if (shift === undefined) throw new Error("job without a shift");
       expect(stop > shift.startsAt && stop < shift.endsAt).toBe(true);
+    }
+  });
+
+  test("each van's day ends with time to spare for jobs a dispatcher adds", () => {
+    for (const shift of plan.shifts) {
+      const stops = plan.jobs.flatMap((job) =>
+        job.van === shift.van && job.day === shift.day && job.scheduledStopAt !== null
+          ? [job.scheduledStopAt]
+          : [],
+      );
+      expect(nextStopAt(shift, stops, shift.startsAt)).toBeDefined();
     }
   });
 

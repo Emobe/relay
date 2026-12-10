@@ -84,19 +84,21 @@ export interface Send {
   cookie?: string;
   origin?: string;
   ip?: string;
+  idempotencyKey?: string | undefined;
 }
 
 export function send(
   app: App,
   method: string,
   path: string,
-  { body, cookie, origin, ip }: Send = {},
+  { body, cookie, origin, ip, idempotencyKey }: Send = {},
 ) {
   const headers = new Headers();
   if (body !== undefined) headers.set("content-type", "application/json");
   if (cookie !== undefined) headers.set("cookie", cookie);
   if (origin !== undefined) headers.set("origin", origin);
   if (ip !== undefined) headers.set("x-forwarded-for", ip);
+  if (idempotencyKey !== undefined) headers.set("idempotency-key", idempotencyKey);
   return app.request(path, {
     method,
     headers,
@@ -136,6 +138,7 @@ export interface Isolation {
   other: string;
   method?: string;
   body?: unknown;
+  idempotencyKey?: string;
   ownerStatus?: number;
 }
 
@@ -144,9 +147,10 @@ export interface Isolation {
 // the record exists; the owner then gets ownerStatus. The other organisation
 // goes first, so a write it should not make cannot hide behind the owner's.
 export async function expectTenantIsolated(app: App, isolation: Isolation) {
-  const { path, missingPath, owner, other, method = "GET", body, ownerStatus = 200 } = isolation;
+  const { path, missingPath, owner, other, method = "GET", ownerStatus = 200 } = isolation;
+  const { body, idempotencyKey } = isolation;
   const request = (to: string, cookie: string) =>
-    send(app, method, to, { body, cookie, origin: WEB_ORIGIN });
+    send(app, method, to, { body, cookie, origin: WEB_ORIGIN, idempotencyKey });
 
   const missing = await request(missingPath, other);
   expect(missing.status).toBe(404);
