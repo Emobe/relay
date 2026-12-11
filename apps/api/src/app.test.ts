@@ -119,6 +119,9 @@ describe("OpenAPI", () => {
       "/health",
       "/jobs",
       "/jobs/{id}",
+      "/jobs/{id}/assign",
+      "/jobs/{id}/cancel",
+      "/jobs/{id}/unassign",
       "/me",
       "/members",
       "/members/{id}",
@@ -150,7 +153,10 @@ describe("OpenAPI", () => {
     for (const path of ["/me", "/events", "/jobs", "/members", "/members/{id}", "/ping/{id}"]) {
       expect(doc.paths[path]?.["get"]?.security).toEqual([{ session: [] }]);
     }
-    expect(doc.paths["/ping"]?.["post"]?.security).toEqual([{ session: [] }]);
+    const actions = ["assign", "unassign", "cancel"].map((action) => `/jobs/{id}/${action}`);
+    for (const path of ["/ping", ...actions]) {
+      expect(doc.paths[path]?.["post"]?.security).toEqual([{ session: [] }]);
+    }
   });
 
   test("the ping routes document 401 and no 403: any signed-in user may ping", async () => {

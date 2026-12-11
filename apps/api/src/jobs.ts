@@ -108,7 +108,7 @@ const JobEvent = z
   })
   .openapi("JobEvent");
 
-const JobDetail = JobSummary.extend({
+export const JobDetail = JobSummary.extend({
   proofOfDelivery: ProofOfDelivery.nullable().openapi({
     description: "Only on a delivered job",
   }),
@@ -189,7 +189,7 @@ function toJob(row: JobRow): z.infer<typeof JobSummary> {
   };
 }
 
-function toJobDetail(row: JobDetailRow): z.infer<typeof JobDetail> {
+export function toJobDetail(row: JobDetailRow): z.infer<typeof JobDetail> {
   const proof = row.proofOfDelivery;
   return {
     ...toJob(row),

@@ -30,6 +30,15 @@ async function insertAll<T>(rows: T[], insert: (batch: T[]) => Promise<unknown>)
   }
 }
 
+// Tells the planner about the rows just written, before thousands more are
+// checked against them. If autovacuum visits a table while its rows are still
+// uncommitted it records none, and each foreign key check then reads the whole
+// table: minutes instead of seconds. ANALYZE counts this transaction's rows,
+// and its lock keeps autovacuum off the table until the seed commits.
+async function refreshStatistics(tx: Database, table: typeof job | typeof shift) {
+  await tx.execute(sql`analyze ${table}`);
+}
+
 // dispatcherUserId is the member recorded as making the dispatcher's moves
 // (assign, cancel): a user in orgId.
 export async function seedOrg(
@@ -78,6 +87,7 @@ export async function seedOrg(
       })),
       (batch) => tx.insert(shift).values(batch),
     );
+    await refreshStatistics(tx, shift);
 
     const jobs = plan.jobs.map(({ van, events, ...fields }) => ({
       row: {
@@ -92,6 +102,7 @@ export async function seedOrg(
       jobs.map(({ row }) => row),
       (batch) => tx.insert(job).values(batch),
     );
+    await refreshStatistics(tx, job);
 
     const events = jobs.flatMap(({ row, events: history }) =>
       history.map((event) => ({
