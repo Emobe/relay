@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     "./client": "./src/client.ts",
+    "./driver-suggestions": "./src/driver-suggestions.ts",
     "./job-actions": "./src/job-actions.ts",
     "./job-create": "./src/job-create.ts",
     "./job-detail": "./src/job-detail.ts",

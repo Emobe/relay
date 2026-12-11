@@ -9,6 +9,7 @@ import { notFound, registerAuthRoutes, securitySchemes, unauthenticated } from "
 import { requireSession } from "./auth/session.ts";
 import type { CatchUp } from "./catch-up.ts";
 import { type Check, withTimeout } from "./checks.ts";
+import { registerDriverSuggestionsRoute } from "./driver-suggestions.ts";
 import { streamEvents } from "./events.ts";
 import { registerJobActionRoutes } from "./job-actions.ts";
 import { registerJobCreateRoute } from "./job-create.ts";
@@ -265,6 +266,7 @@ export function createApp({
   registerJobCreateRoute(app, db);
   registerNewOrdersRoute(app, db);
   registerJobActionRoutes(app, db);
+  registerDriverSuggestionsRoute(app, db);
 
   app.doc31("/openapi.json", {
     openapi: "3.1.0",
