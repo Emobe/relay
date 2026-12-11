@@ -10,6 +10,7 @@
     "./job-list": "./src/job-list.ts",
     "./members": "./src/members.ts",
     "./migrate": "./src/migrate.ts",
+    "./new-orders": "./src/new-orders.ts",
     "./org-scope": "./src/org-scope.ts",
     "./schema": "./src/schema/index.ts",
     "./seed": "./src/seed/index.ts",

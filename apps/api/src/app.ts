@@ -13,6 +13,7 @@ import { streamEvents } from "./events.ts";
 import { registerJobActionRoutes } from "./job-actions.ts";
 import { registerJobCreateRoute } from "./job-create.ts";
 import { registerJobRoutes } from "./jobs.ts";
+import { registerNewOrdersRoute } from "./new-orders.ts";
 import { registerMemberRoutes } from "./members.ts";
 import type { Pings } from "./pings.ts";
 import { requireWebOrigin } from "./origin.ts";
@@ -262,6 +263,7 @@ export function createApp({
   registerMemberRoutes(app, accounts, db);
   registerJobRoutes(app, accounts, catchUp, db);
   registerJobCreateRoute(app, db);
+  registerNewOrdersRoute(app, db);
   registerJobActionRoutes(app, db);
 
   app.doc31("/openapi.json", {

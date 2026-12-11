@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { DELIVERY_DISTRICTS, parsePostcode, pointFor } from "./fake.ts";
+import { DELIVERY_DISTRICTS, fakeOrderAddress, parsePostcode, pointFor } from "./fake.ts";
+import { createRandom } from "./random.ts";
 import { metresBetween } from "./routes.ts";
 
 describe("parsePostcode", () => {
@@ -42,5 +43,23 @@ describe("pointFor", () => {
 
   test("throws outside the delivery districts", () => {
     expect(() => pointFor("M1 1AA")).toThrow(RangeError);
+  });
+});
+
+describe("fakeOrderAddress", () => {
+  test("is a postcode a dispatcher could type, across every district", () => {
+    const random = createRandom("fake-order-address");
+    const districts = new Set<string>();
+    for (let index = 0; index < 200; index += 1) {
+      const { address, postcode } = fakeOrderAddress(random);
+      expect(parsePostcode(postcode)).toBe(postcode);
+      expect(address).toMatch(/^\d+ .+, Leeds$/);
+      districts.add(postcode.split(" ")[0] ?? "");
+    }
+    expect([...districts].sort()).toEqual([...DELIVERY_DISTRICTS].sort());
+  });
+
+  test("is the same for the same random", () => {
+    expect(fakeOrderAddress(createRandom("a"))).toEqual(fakeOrderAddress(createRandom("a")));
   });
 });

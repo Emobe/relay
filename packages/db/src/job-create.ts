@@ -64,10 +64,16 @@ function windowRefusal(startsAt: Date, now: Date): CreateRefusal | undefined {
   return day > addDays(today, 1) ? "too_far_ahead" : undefined;
 }
 
-// One more than the highest number of the day's references so far, or
-// undefined when there are no more. The caller holds the org's clock row, as
-// everything that writes jobs does, so no other job takes it meanwhile.
-async function nextReference(tx: Database, orgId: OrgId, day: string): Promise<string | undefined> {
+// The next count references of the day, from one more than its highest
+// number so far, or undefined when there are not that many left. The caller
+// holds the org's clock row, as everything that writes jobs does, so no other
+// job takes them meanwhile.
+export async function nextReferences(
+  tx: Database,
+  orgId: OrgId,
+  day: string,
+  count: number,
+): Promise<string[] | undefined> {
   const pattern = `^${referencePrefix(day)}([0-9]{4})$`;
   const [row] = await tx
     .select({
@@ -75,8 +81,9 @@ async function nextReference(tx: Database, orgId: OrgId, day: string): Promise<s
     })
     .from(job)
     .where(inOrg(job.orgId, orgId, eq(job.day, day)));
-  const number = (row?.last ?? 0) + 1;
-  return number > MAX_JOBS_PER_DAY ? undefined : referenceOf(day, number);
+  const last = row?.last ?? 0;
+  if (last + count > MAX_JOBS_PER_DAY) return undefined;
+  return Array.from({ length: count }, (_, index) => referenceOf(day, last + index + 1));
 }
 
 async function detail(tx: Database, orgId: OrgId, jobId: string): Promise<CreateResult> {
@@ -112,7 +119,7 @@ export function createJob(
     const reason = windowRefusal(windowStartsAt, occurredAt);
     if (reason !== undefined) return { ok: false, code: "refused", reason };
     const day = leedsDay(windowStartsAt);
-    const reference = await nextReference(tx, orgId, day);
+    const [reference] = (await nextReferences(tx, orgId, day, 1)) ?? [];
     if (reference === undefined) return { ok: false, code: "refused", reason: "day_full" };
 
     const jobId = crypto.randomUUID();
