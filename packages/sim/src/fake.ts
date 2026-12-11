@@ -1,5 +1,5 @@
-import type { Random } from "./random.ts";
-import type { LngLat } from "./routes.ts";
+import { createRandom, type Random } from "./random.ts";
+import { type LngLat, offsetBy } from "./routes.ts";
 
 // Made-up people and places, for the seed and the simulation's proof of
 // delivery (invariant 10). The street names are
@@ -166,6 +166,32 @@ export function fakeAddress(
     address: `${String(random.int(1, 120))} ${random.pick(STREET_WORDS)} ${random.pick(STREET_TYPES)}, Leeds`,
     postcode: `${nearest.district} ${unit}`,
   };
+}
+
+// The districts a dispatcher's order can be in.
+export const DELIVERY_DISTRICTS: readonly string[] = DISTRICTS.map(({ district }) => district);
+
+// How far east or north of its district's centre a postcode sits, at most, in
+// metres.
+const DISTRICT_SCATTER_METRES = 400;
+
+// A postcode typed in any case and spacing, as "LS6 2AB", or undefined when it
+// is not one in DELIVERY_DISTRICTS.
+export function parsePostcode(text: string): string | undefined {
+  const [, district, unit] =
+    /^([A-Z]{1,2}\d{1,2})\s*(\d[A-Z]{2})$/.exec(text.trim().toUpperCase()) ?? [];
+  if (district === undefined || unit === undefined) return undefined;
+  return DELIVERY_DISTRICTS.includes(district) ? `${district} ${unit}` : undefined;
+}
+
+// Where an address with that postcode is: near its district's centre, and the
+// same place every time. There is no geocoding.
+export function pointFor(postcode: string): LngLat {
+  const found = DISTRICTS.find(({ district }) => district === postcode.split(" ")[0]);
+  if (found === undefined) throw new RangeError("not a postcode in a delivery district");
+  const random = createRandom(`postcode:${postcode}`);
+  const scatter = () => random.int(-DISTRICT_SCATTER_METRES, DISTRICT_SCATTER_METRES);
+  return offsetBy(found.centre, scatter(), scatter());
 }
 
 // A placeholder signature: one wavy SVG path in a 200 by 60 box.

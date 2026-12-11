@@ -5,6 +5,7 @@
   "exports": {
     "./client": "./src/client.ts",
     "./job-actions": "./src/job-actions.ts",
+    "./job-create": "./src/job-create.ts",
     "./job-detail": "./src/job-detail.ts",
     "./job-list": "./src/job-list.ts",
     "./members": "./src/members.ts",
