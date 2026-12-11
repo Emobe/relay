@@ -1,14 +1,14 @@
 # Next
 
 State: ready
-Item: 5.5 "New orders": generate a batch of fake same-day orders for the org, unassigned.
+Item: 5.6 Suggested drivers: 3 nearest available, using PostGIS.
 Branch: none
 Stacking: off
 
 ## Where to resume
 
-1. 5.4 (create a job) is approved (owner, 2026-12-11, PR #39). Merge PR #39 before cutting 5.5's branch from master. From 5.3: after the release, run Nightly by hand (or wait for 03:17) so the hosted demo gets the seed's new spacing; until then almost every hosted assign is refused.
-2. 5.5 writes a batch of jobs, so it builds on `packages/db/src/job-create.ts`: the clock row lock, `nextReference` (one number at a time today), and each job with its create event in one transaction. Fake people and addresses come from `@relay/sim/fake`. To settle in the plan: how many orders a press makes and what stops repeated presses filling the database; whether the create events are the dispatcher's or, as in the seed, the system's; where the addresses fall (the seed scatters them along the routes, `pointFor` near a district's centre); and how a retry finds its batch, because `idempotency_key.job_id` holds one job. Open owner call, before 5.8: the short undo on a van already on shift (STATUS.md Findings).
+1. 5.5 (new orders) is approved (owner, 2026-12-11, PR #40). Merge PR #40 before cutting 5.6's branch from master; the release applies migration 0009 on Neon. From 5.3: run Nightly by hand after a release (or wait for 03:17) so the hosted demo gets the seed's new spacing; until then almost every hosted assign is refused.
+2. 5.6 reads the fleet and jobs only: `job.location` and `depot.location` are `geometry(Point,4326)` (`packages/db/src/schema/columns.ts`), and `nextStopAt` in `packages/sim/src/schedule.ts` already says whether a van has time left (`no_time_left`). To settle in the plan: what "available" means (on shift for the job's day, time left before the drive back, and whether the job's window counts, see STATUS.md Findings on assigning ignoring windows); what "nearest" measures from (the van's position now from `positionAt`, its last planned stop, or the depot); whether it is a new endpoint on the job (`GET /jobs/{id}/suggested-drivers`) with a tenancy 404 test; and geography versus geometry distance. Open owner call, before 5.8: the short undo on a van already on shift (STATUS.md Findings).
 3. Hosted check for 4.5 (STATUS.md Not tested): the first catch-up's duration after a night asleep from Render's logs, and the duplicate event query on Neon. Since 4.7 the nightly reset also writes the clock and tomorrow's jobs.
 4. Open owner call: the slow van pace (STATUS.md Findings). At ADR 0005's 1.25 to 1.5 a slow van ended 83 to 195 minutes late before 5.3 changed the spacing; `SLOW_PACE` in `packages/sim/src/van-day.ts` can be tuned without a new ADR. It now shapes the seeded history too.
 5. Not run for 4.6: the Compose app profile, because the native Postgres holds 5432. The migrate script fails natively on Windows (STATUS.md Findings); run it from a container until it is fixed.
