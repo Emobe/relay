@@ -3,6 +3,7 @@ import { fakeAddress, fakePeople, fakePerson } from "@relay/sim/fake";
 import { createRandom, type Random, SEED } from "@relay/sim/random";
 import { offsetBy, pointAlong, type Route } from "@relay/sim/routes";
 import { type Move, type PlannedStop, stateAt, type StopState, vanDay } from "@relay/sim/van-day";
+import { referenceOf } from "../job-reference.ts";
 import type { LngLat } from "../schema/columns.ts";
 import { buildHistory, type PlannedEvent, type Step } from "./history.ts";
 import { addDays, leedsDay, leedsMidnight, minutesAfter } from "./leeds-time.ts";
@@ -152,9 +153,6 @@ function stopTimes(shift: PlannedShift, count: number): Date[] {
   );
 }
 
-const referenceOf = (day: string, index: number) =>
-  `NL-${day.replaceAll("-", "")}-${String(index + 1).padStart(4, "0")}`;
-
 // The dispatcher's moves on a job: assigning it to its van, or cancelling it.
 function dispatcherSteps(random: Random, fate: Fate, createdAt: Date, assignedAt: Date): Step[] {
   const assign: Step = { action: { type: "assign" }, actor: "dispatcher", at: assignedAt };
@@ -230,7 +228,7 @@ function planDay(day: string, { seed, today, now, routes, vans }: DayContext) {
       );
       return {
         index,
-        reference: referenceOf(day, index),
+        reference: referenceOf(day, index + 1),
         van,
         fraction,
         fate: fateOf(random, open),

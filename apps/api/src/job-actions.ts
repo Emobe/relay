@@ -18,7 +18,8 @@ import { JobDetail, toJobDetail } from "./jobs.ts";
 
 const params = z.object({ id: z.uuid() });
 
-const headers = z.object({
+// Sent with every change to a job, and with a new one.
+export const idempotencyHeaders = z.object({
   "idempotency-key": z.uuid().openapi({
     description:
       "A UUID made for each change and sent again when retrying it, so a retry changes " +
@@ -41,7 +42,7 @@ const ActionRefused = z
   })
   .openapi("ActionRefused");
 
-const KeyReused = z
+export const KeyReused = z
   .object({ status: z.literal("idempotency_key_reused") })
   .openapi("IdempotencyKeyReused");
 
@@ -65,7 +66,7 @@ const assignRoute = createRoute({
     "remaining stops.",
   request: {
     params,
-    headers,
+    headers: idempotencyHeaders,
     body: { content: { "application/json": { schema: AssignBody } }, required: true },
   },
   responses: {
@@ -79,7 +80,7 @@ const unassignRoute = createRoute({
   path: "/jobs/{id}/unassign",
   summary: "Unassign a job",
   description: "Takes a job off its driver, before it is picked up.",
-  request: { params, headers },
+  request: { params, headers: idempotencyHeaders },
   responses: { ...responses, 404: notFound("No job with this id in your organisation") },
 });
 
@@ -88,7 +89,7 @@ const cancelRoute = createRoute({
   path: "/jobs/{id}/cancel",
   summary: "Cancel a job",
   description: "Cancels a job, before it is picked up.",
-  request: { params, headers },
+  request: { params, headers: idempotencyHeaders },
   responses: { ...responses, 404: notFound("No job with this id in your organisation") },
 });
 
@@ -112,7 +113,7 @@ export function registerJobActionRoutes(app: OpenAPIHono<AppEnv>, db: Database) 
   async function act(
     c: Context<AppEnv>,
     jobId: string,
-    sent: z.infer<typeof headers>,
+    sent: z.infer<typeof idempotencyHeaders>,
     action: DispatcherAction,
   ) {
     const { orgId, userId } = c.get("principal");

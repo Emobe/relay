@@ -44,6 +44,12 @@ export type JobService = (typeof JOB_SERVICES)[number];
 export const SAME_DAY_WINDOW_MINUTES = 120;
 export const STANDARD_WINDOW_MAX_MINUTES = 360;
 
+// How long the window of an order a dispatcher creates is.
+export const WINDOW_MINUTES: Record<JobService, number> = {
+  standard: 240,
+  same_day: SAME_DAY_WINDOW_MINUTES,
+};
+
 // Only a failure carries data: the reason it failed.
 export type JobAction =
   { type: Exclude<JobActionType, "fail"> } | { type: "fail"; reason: FailureReason };

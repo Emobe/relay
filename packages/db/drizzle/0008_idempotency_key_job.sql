@@ -1,0 +1,2 @@
+ALTER TABLE "idempotency_key" ADD COLUMN "job_id" uuid;--> statement-breakpoint
+ALTER TABLE "idempotency_key" ADD CONSTRAINT "idempotency_key_job_fk" FOREIGN KEY ("org_id","job_id") REFERENCES "public"."job"("org_id","id") ON DELETE cascade ON UPDATE no action;

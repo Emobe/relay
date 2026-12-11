@@ -1,11 +1,12 @@
 import { type JobStatus, transition } from "@relay/shared/jobs";
 import { nextStopAt } from "@relay/sim/schedule";
-import { eq, lt } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import type { Database } from "./client.ts";
+import { keyUse, rememberKey } from "./idempotency.ts";
 import { findJob, type JobDetail } from "./job-detail.ts";
 import { hasDriver } from "./job-list.ts";
 import { inOrg, type OrgId } from "./org-scope.ts";
-import { idempotencyKey, job, jobEvent, shift } from "./schema/index.ts";
+import { job, jobEvent, shift } from "./schema/index.ts";
 import { advanceLocked } from "./sim/advance.ts";
 import { lockClock } from "./sim/clock.ts";
 
@@ -44,27 +45,10 @@ export type ActionResult =
   | { ok: false; code: "key_reused" }
   | { ok: false; code: "refused"; reason: Refusal; jobStatus: JobStatus };
 
-// How long a key is remembered.
-const KEY_LIFE_MS = 24 * 60 * 60_000;
-
 const NOT_FOUND = { ok: false, code: "not_found" } as const;
 
 const requestOf = (jobId: string, action: DispatcherAction) =>
   [jobId, action.type, ...(action.type === "assign" ? [action.driverId] : [])].join(":");
-
-// What the key was used for, if it was used in the last day. Older keys of the
-// organisation are dropped first, so the table stays small.
-async function requestFor(tx: Database, orgId: OrgId, key: string, wallNow: Date) {
-  const expired = new Date(wallNow.getTime() - KEY_LIFE_MS);
-  await tx
-    .delete(idempotencyKey)
-    .where(inOrg(idempotencyKey.orgId, orgId, lt(idempotencyKey.createdAt, expired)));
-  const [used] = await tx
-    .select({ request: idempotencyKey.request })
-    .from(idempotencyKey)
-    .where(inOrg(idempotencyKey.orgId, orgId, eq(idempotencyKey.key, key)));
-  return used?.request;
-}
 
 interface Slot {
   driverId: string;
@@ -115,8 +99,8 @@ export function actOnJob(
     const now = wallNow ?? new Date();
 
     const request = requestOf(jobId, action);
-    const earlier = await requestFor(tx, orgId, key, now);
-    if (earlier === request) return detail(tx, orgId, jobId);
+    const earlier = await keyUse(tx, orgId, key, now);
+    if (earlier?.request === request) return detail(tx, orgId, jobId);
     if (earlier !== undefined) return { ok: false, code: "key_reused" };
 
     // A job whose van has already left must not be taken off it, so the
@@ -162,7 +146,7 @@ export function actOnJob(
       actorUserId: userId,
       occurredAt: simulatedAt,
     });
-    await tx.insert(idempotencyKey).values({ orgId, key, request, createdAt: now });
+    await rememberKey(tx, orgId, key, { request, jobId: null }, now);
     return detail(tx, orgId, jobId);
   });
 }
