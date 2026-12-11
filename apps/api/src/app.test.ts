@@ -122,6 +122,7 @@ describe("OpenAPI", () => {
       "/jobs/{id}",
       "/jobs/{id}/assign",
       "/jobs/{id}/cancel",
+      "/jobs/{id}/suggested-drivers",
       "/jobs/{id}/unassign",
       "/me",
       "/members",
@@ -151,7 +152,15 @@ describe("OpenAPI", () => {
       in: "cookie",
       name: "relay.session_token",
     });
-    for (const path of ["/me", "/events", "/jobs", "/members", "/members/{id}", "/ping/{id}"]) {
+    for (const path of [
+      "/me",
+      "/events",
+      "/jobs",
+      "/jobs/{id}/suggested-drivers",
+      "/members",
+      "/members/{id}",
+      "/ping/{id}",
+    ]) {
       expect(doc.paths[path]?.["get"]?.security).toEqual([{ session: [] }]);
     }
     const actions = ["assign", "unassign", "cancel"].map((action) => `/jobs/{id}/${action}`);

@@ -29,7 +29,7 @@ export const idempotencyHeaders = z.object({
 
 const AssignBody = z.object({ driverId: z.uuid() }).openapi("AssignJob");
 
-const ActionRefused = z
+export const ActionRefused = z
   .object({
     status: z.literal("refused"),
     reason: z.enum(REFUSALS).openapi({
