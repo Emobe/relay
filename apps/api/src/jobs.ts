@@ -61,7 +61,7 @@ const ListQuery = z.object({
 
 const JobDriver = z.object({ id: z.uuid(), name: z.string() }).openapi("JobDriver");
 
-const JobSummary = z
+export const JobSummary = z
   .object({
     id: z.uuid(),
     reference: z.string(),
@@ -171,7 +171,7 @@ function decodeCursor(cursor: string): JobKey | undefined {
 }
 
 // Only the public fields, picked one by one (invariant 8).
-function toJob(row: JobRow): z.infer<typeof JobSummary> {
+export function toJob(row: JobRow): z.infer<typeof JobSummary> {
   return {
     id: row.id,
     reference: row.reference,

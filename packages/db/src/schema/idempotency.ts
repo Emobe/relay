@@ -29,3 +29,28 @@ export const idempotencyKey = pgTable(
     }).onDelete("cascade"),
   ],
 );
+
+// The jobs a batch of new orders made, for a retry of it to answer with. The
+// key's own job_id holds one job only. Goes when the key expires, or when a
+// reseed deletes the job.
+export const idempotencyKeyJob = pgTable(
+  "idempotency_key_job",
+  {
+    orgId: orgId(),
+    key: uuid("key").notNull(),
+    jobId: uuid("job_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ name: "idempotency_key_job_pk", columns: [table.orgId, table.key, table.jobId] }),
+    foreignKey({
+      name: "idempotency_key_job_key_fk",
+      columns: [table.orgId, table.key],
+      foreignColumns: [idempotencyKey.orgId, idempotencyKey.key],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "idempotency_key_job_job_fk",
+      columns: [table.orgId, table.jobId],
+      foreignColumns: [job.orgId, job.id],
+    }).onDelete("cascade"),
+  ],
+);

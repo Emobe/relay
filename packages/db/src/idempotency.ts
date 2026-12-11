@@ -1,7 +1,7 @@
 import { eq, lt } from "drizzle-orm";
 import type { Database } from "./client.ts";
 import { inOrg, type OrgId } from "./org-scope.ts";
-import { idempotencyKey } from "./schema/index.ts";
+import { idempotencyKey, idempotencyKeyJob } from "./schema/index.ts";
 
 // The keys clients send with each change, so a retry of a request whose
 // answer was lost changes nothing. Both run in the change's own transaction,
@@ -44,4 +44,23 @@ export async function rememberKey(
   wallNow: Date,
 ): Promise<void> {
   await tx.insert(idempotencyKey).values({ orgId, key, ...use, createdAt: wallNow });
+}
+
+// Links the jobs a batch made to its key, which rememberKey wrote first.
+export async function rememberBatch(
+  tx: Database,
+  orgId: OrgId,
+  key: string,
+  jobIds: readonly string[],
+): Promise<void> {
+  await tx.insert(idempotencyKeyJob).values(jobIds.map((jobId) => ({ orgId, key, jobId })));
+}
+
+// The jobs a batch with this key made that still exist.
+export async function batchOf(tx: Database, orgId: OrgId, key: string): Promise<string[]> {
+  const rows = await tx
+    .select({ jobId: idempotencyKeyJob.jobId })
+    .from(idempotencyKeyJob)
+    .where(inOrg(idempotencyKeyJob.orgId, orgId, eq(idempotencyKeyJob.key, key)));
+  return rows.map((row) => row.jobId);
 }

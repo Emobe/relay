@@ -161,15 +161,25 @@ export function fakeAddress(
       ? candidate
       : best,
   );
+  return fakeAddressIn(random, nearest.district);
+}
+
+function fakeAddressIn(random: Random, district: string): { address: string; postcode: string } {
   const unit = `${String(random.int(1, 9))}${random.pick(UNIT_LETTERS)}${random.pick(UNIT_LETTERS)}`;
   return {
     address: `${String(random.int(1, 120))} ${random.pick(STREET_WORDS)} ${random.pick(STREET_TYPES)}, Leeds`,
-    postcode: `${nearest.district} ${unit}`,
+    postcode: `${district} ${unit}`,
   };
 }
 
 // The districts a dispatcher's order can be in.
 export const DELIVERY_DISTRICTS: readonly string[] = DISTRICTS.map(({ district }) => district);
+
+// An address for a new order, in any delivery district. Where it is comes
+// from its postcode (pointFor).
+export function fakeOrderAddress(random: Random): { address: string; postcode: string } {
+  return fakeAddressIn(random, random.pick(DELIVERY_DISTRICTS));
+}
 
 // How far east or north of its district's centre a postcode sits, at most, in
 // metres.
